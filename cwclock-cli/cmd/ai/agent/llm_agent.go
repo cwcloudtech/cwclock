@@ -352,6 +352,7 @@ func (agent *LLMAgent) ProcessConversationWithUsage(messages []AgentConversation
 	claudeTools := make([]ClaudeTool, 0, len(toolsResp.Tools))
 	openAITools := make([]OpenAITool, 0, len(toolsResp.Tools))
 	geminiTools := make([]GeminiTool, 0, len(toolsResp.Tools))
+	cwcloudTools := make([]CwcloudTool, 0, len(toolsResp.Tools))
 	for _, tool := range toolsResp.Tools {
 		description := utils.EMPTY
 		if utils.IsNotEmpty(tool.Description) {
@@ -397,6 +398,12 @@ func (agent *LLMAgent) ProcessConversationWithUsage(messages []AgentConversation
 				Parameters:  geminiInputSchema,
 			}},
 		})
+
+		cwcloudTools = append(cwcloudTools, CwcloudTool{
+			Name:        tool.Name,
+			Description: description,
+			Parameters:  inputSchema,
+		})
 	}
 
 	openAITools = selectPreferredToolsForPrompt(
@@ -431,6 +438,14 @@ func (agent *LLMAgent) ProcessConversationWithUsage(messages []AgentConversation
 		},
 	)
 
+	cwcloudTools = selectPreferredToolsForPrompt(
+		prompt,
+		cwcloudTools,
+		128,
+		func(tool CwcloudTool) string { return tool.Name },
+		func(tool CwcloudTool) string { return tool.Description },
+	)
+
 	var result *ConversationResult
 	switch agent.provider {
 	case "anthropic":
@@ -438,8 +453,7 @@ func (agent *LLMAgent) ProcessConversationWithUsage(messages []AgentConversation
 	case "google":
 		result, err = agent.runGemini(ctx, effectiveMessages, maxTokens, geminiTools)
 	case "cwcloud":
-		// CWAI cannot call tools, so it answers from the conversation only.
-		result, err = agent.runCwcloud(ctx, effectiveMessages, maxTokens)
+		result, err = agent.runCwcloud(ctx, effectiveMessages, maxTokens, cwcloudTools)
 	case "mistral":
 		result, err = agent.runOpenAI(ctx, effectiveMessages, maxTokens, openAITools)
 	default:
@@ -911,19 +925,45 @@ func (agent *LLMAgent) runOpenAI(ctx context.Context, messages []AgentConversati
 }
 
 // --- CWCloud (CWAI prompt API) ---
+//
+// The system prompt is its own `system` field, client-side tools ride `tools`
+// ({name, description, parameters}), an assistant turn carries `tool_calls`
+// ({id, name, args-object}) and a tool result is a role=tool turn with
+// `tool_call_id` + `tool_name`. `tools` is ALWAYS sent ([] when none is
+// offered): without it CWCloud runs its own assistant instead of a plain model
+// call under our system prompt.
 
 // CwcloudMessage is one turn in CWAI's shape: the text is in `message`, not
 // `content`.
 type CwcloudMessage struct {
-	Role    string `json:"role"`
-	Message string `json:"message"`
+	Role       string            `json:"role"`
+	Message    string            `json:"message"`
+	ToolCalls  []CwcloudToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string            `json:"tool_call_id,omitempty"`
+	ToolName   string            `json:"tool_name,omitempty"`
+}
+
+// CwcloudTool is a client-side tool offered to the model.
+type CwcloudTool struct {
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
+	Parameters  interface{} `json:"parameters"`
+}
+
+// CwcloudToolCall is the model asking to run a tool; args is a JSON object.
+type CwcloudToolCall struct {
+	ID   string                 `json:"id"`
+	Name string                 `json:"name"`
+	Args map[string]interface{} `json:"args"`
 }
 
 // CwcloudRequest is a POST to {base}/v1/ai/prompt. The model is carried in
 // `adapter`, and enable_history is false so a CLI call never fills the user's
-// CWCloud prompt history.
+// CWCloud prompt history. Tools has no omitempty on purpose (see above).
 type CwcloudRequest struct {
 	Adapter       string           `json:"adapter"`
+	System        string           `json:"system,omitempty"`
+	Tools         []CwcloudTool    `json:"tools"`
 	Messages      []CwcloudMessage `json:"messages"`
 	Settings      map[string]any   `json:"settings"`
 	EnableHistory bool             `json:"enable_history"`
@@ -944,21 +984,21 @@ type CwcloudUpstream struct {
 }
 
 // CwcloudResponse is the 201 reply; `response` is a string OR an array of
-// strings, and a `ko` status can ride a 2xx.
+// strings (empty when the model called tools), and a `ko` status can ride a 2xx.
 type CwcloudResponse struct {
-	Status   string           `json:"status"`
-	Response json.RawMessage  `json:"response"`
-	Model    string           `json:"model,omitempty"`
-	Usage    *CwcloudUsage    `json:"usage,omitempty"`
-	Error    string           `json:"error,omitempty"`
-	Upstream *CwcloudUpstream `json:"upstream,omitempty"`
+	Status       string            `json:"status"`
+	Response     json.RawMessage   `json:"response"`
+	FinishReason string            `json:"finish_reason,omitempty"`
+	ToolCalls    []CwcloudToolCall `json:"tool_calls,omitempty"`
+	Model        string            `json:"model,omitempty"`
+	Usage        *CwcloudUsage     `json:"usage,omitempty"`
+	Error        string            `json:"error,omitempty"`
+	Upstream     *CwcloudUpstream  `json:"upstream,omitempty"`
 }
 
-// cwcloudNoToolsNotice is prepended because CWAI cannot call tools, so the model
-// must not pretend to run commands it cannot.
-const cwcloudNoToolsNotice = "You are answering through CWCloud's CWAI, which cannot call tools or run commands. " +
-	"Answer only from the conversation above. If the task needs an action you cannot perform, say so plainly and " +
-	"describe what the user should run, instead of pretending to have done it."
+// cwcloudMaxToolRounds bounds the tool loop; after it one last call is made
+// with tools withheld ([]) so the model has to answer in prose.
+const cwcloudMaxToolRounds = 5
 
 // cwcloudEndpoint tolerates a base of the full endpoint, the /v1 root, or the
 // host alone, appending whatever is missing.
@@ -991,39 +1031,91 @@ func cwcloudText(raw json.RawMessage) string {
 	return utils.EMPTY
 }
 
-func (agent *LLMAgent) runCwcloud(ctx context.Context, messages []AgentConversationMessage, maxTokens int) (*ConversationResult, error) {
-	cwMessages := make([]CwcloudMessage, 0, len(messages)+1)
-	cwMessages = append(cwMessages, CwcloudMessage{Role: "system", Message: cwcloudNoToolsNotice})
+func (agent *LLMAgent) runCwcloud(ctx context.Context, messages []AgentConversationMessage, maxTokens int, tools []CwcloudTool) (*ConversationResult, error) {
+	return agent.cwcloudLoop(ctx, messages, maxTokens, tools, agent.callTool)
+}
+
+// cwcloudLoop runs the CWCloud agent loop: ask, run any tool calls through
+// callTool, feed the results back, ask again — until the model answers prose.
+func (agent *LLMAgent) cwcloudLoop(ctx context.Context, messages []AgentConversationMessage, maxTokens int,
+	tools []CwcloudTool, callTool func(context.Context, string, map[string]interface{}) (string, error)) (*ConversationResult, error) {
+	systemParts := make([]string, 0)
+	cwMessages := make([]CwcloudMessage, 0, len(messages))
 	for _, input := range messages {
 		if utils.IsBlank(input.Message) {
 			continue
 		}
 		role := strings.ToLower(strings.TrimSpace(input.Role))
-		if !utils.ContainsValue(role, []string{"system", "assistant", "user"}) {
+		if role == "system" {
+			systemParts = append(systemParts, input.Message)
+			continue
+		}
+		if role != "assistant" {
 			role = "user"
 		}
 		cwMessages = append(cwMessages, CwcloudMessage{Role: role, Message: input.Message})
 	}
-
-	resp, err := agent.callCwcloud(ctx, CwcloudRequest{
-		Adapter:  agent.modelName,
-		Messages: cwMessages,
-		Settings: map[string]any{"max_tokens": maxTokens},
-	})
-	if err != nil {
-		return nil, err
+	if len(cwMessages) == 0 {
+		return nil, fmt.Errorf("at least one non-empty message is required")
+	}
+	if tools == nil {
+		tools = []CwcloudTool{}
 	}
 
-	var tokenUsage *TokenUsage
-	if utils.IsNotEmpty(resp.Usage) {
-		tokenUsage = &TokenUsage{
-			Prompt:     resp.Usage.Prompt,
-			Completion: resp.Usage.Completion,
-			Total:      resp.Usage.Total,
+	req := CwcloudRequest{
+		Adapter:  agent.modelName,
+		System:   strings.Join(systemParts, "\n\n"),
+		Tools:    tools,
+		Messages: cwMessages,
+		Settings: map[string]any{"max_tokens": maxTokens},
+	}
+
+	usage := &TokenUsage{}
+	for round := 0; round <= cwcloudMaxToolRounds; round++ {
+		if round == cwcloudMaxToolRounds {
+			req.Tools = []CwcloudTool{} // last call: no tools, answer with what was gathered
+		}
+		resp, err := agent.callCwcloud(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		if utils.IsNotEmpty(resp.Usage) {
+			usage.Prompt += resp.Usage.Prompt
+			usage.Completion += resp.Usage.Completion
+			usage.Total += resp.Usage.Total
+		}
+
+		text := cwcloudText(resp.Response)
+		calls := make([]CwcloudToolCall, 0, len(resp.ToolCalls))
+		for i, call := range resp.ToolCalls {
+			if utils.IsBlank(call.Name) {
+				continue
+			}
+			if utils.IsBlank(call.ID) {
+				call.ID = fmt.Sprintf("call_%d_%d", round, i)
+			}
+			if call.Args == nil {
+				call.Args = map[string]interface{}{}
+			}
+			calls = append(calls, call)
+		}
+		if len(calls) == 0 || len(req.Tools) == 0 {
+			return &ConversationResult{Response: text, Usage: usage}, nil
+		}
+
+		req.Messages = append(req.Messages, CwcloudMessage{Role: "assistant", Message: text, ToolCalls: calls})
+		for _, call := range calls {
+			output, err := callTool(ctx, call.Name, call.Args)
+			if err != nil {
+				return nil, err
+			}
+			req.Messages = append(req.Messages, CwcloudMessage{
+				Role: "tool", ToolCallID: call.ID, ToolName: call.Name, Message: output,
+			})
 		}
 	}
 
-	return &ConversationResult{Response: cwcloudText(resp.Response), Usage: tokenUsage}, nil
+	return nil, fmt.Errorf("tool loop exceeded maximum iterations")
 }
 
 func (agent *LLMAgent) callCwcloud(ctx context.Context, req CwcloudRequest) (*CwcloudResponse, error) {
