@@ -253,6 +253,11 @@ const Map<String, dynamic> en = {
     'intro':
         'Connect your own AI provider key to unlock the assistant, and share it with other users if you like.',
     'addSubscription': 'Add subscription',
+    'createCwcloudAccount': 'Create a CWCloud account',
+    'goToSubscriptions': 'Go to AI subscriptions',
+    'chatNoSubscriptionTitle': 'No AI subscription yet',
+    'chatNoSubscriptionModalBody': 'You need an AI subscription before asking the assistant. Add one in your AI subscriptions, or create a CWCloud account to get one.',
+    'signupLinkCopied': 'Link copied: {{url}}',
     'editSubscription': 'Edit subscription',
     'noSubscriptions': 'No subscriptions yet. Add one to use the assistant.',
     'default': 'Default',

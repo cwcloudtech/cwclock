@@ -35,14 +35,15 @@ const adminItems = [
 // components that duplicated the same link list. Invoices and Export Jobs
 // only show for an admin/owner of the current organization (showInvoices),
 // unlike the admin section below which is global-superuser-only (isSuperuser).
-const SidebarNav = ({ expanded, isSuperuser, showInvoices, aiEnabled }) => {
+const SidebarNav = ({ expanded, isSuperuser, showInvoices }) => {
   const { t } = useI18n();
   const appVersion = useAppVersion();
   let links = showInvoices
     ? [...items.slice(0, 3), invoicesItem, exportJobsItem, ...items.slice(3)]
     : items;
-  // The assistant sits just after the time tracker once a subscription exists.
-  if (aiEnabled) links = [links[0], assistantItem, ...links.slice(1)];
+  // The assistant sits just after the time tracker, always shown: without a
+  // subscription it explains how to get one when the user asks something.
+  links = [links[0], assistantItem, ...links.slice(1)];
   if (isSuperuser) links = [...links, ...adminItems];
   return (
     <nav className={styles.nav}>

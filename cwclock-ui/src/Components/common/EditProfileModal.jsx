@@ -11,7 +11,7 @@ import { useI18n } from "../../i18n/I18nContext";
 import { apiErrorMessage } from "../../i18n/translate";
 import styles from "./Styles/EditProfileModal.module.css";
 
-const EditProfileModal = ({ show, onClose, user }) => {
+const EditProfileModal = ({ show, onClose, user, focusSection }) => {
   const { t, locale } = useI18n();
   const dispatch = useDispatch();
   const [name, setName] = useState(user.name || "");
@@ -29,6 +29,16 @@ const EditProfileModal = ({ show, onClose, user }) => {
       setError("");
     }
   }, [show, user.name, user.surname]);
+
+  // Opened on a given section (the assistant's "go to AI subscriptions"): scroll
+  // it into view once the modal and that section have rendered.
+  useEffect(() => {
+    if (!show || !focusSection) return undefined;
+    const handle = setTimeout(() => {
+      document.getElementById(focusSection)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+    return () => clearTimeout(handle);
+  }, [show, focusSection]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

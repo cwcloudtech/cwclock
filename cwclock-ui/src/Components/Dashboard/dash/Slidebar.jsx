@@ -41,6 +41,13 @@ import { isAdminOrOwner as computeIsAdminOrOwner } from "../../common/permission
 const Slidebar = () => {
   const [expanded, setExpanded] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
+  // Which section of the profile modal to scroll to on open ("ai-subscriptions"
+  // when the assistant sends the user there), or null.
+  const [profileFocus, setProfileFocus] = useState(null);
+  const openAiSubscriptions = () => {
+    setProfileFocus("ai-subscriptions");
+    setShowEditProfile(true);
+  };
   const [showAndroidQr, setShowAndroidQr] = useState(false);
   const appVersion = useAppVersion();
   const androidDownloadUrl = appVersion
@@ -57,13 +64,9 @@ const Slidebar = () => {
   const { locale, setLocale, t } = useI18n();
   const { user } = useSelector((state) => state.auth);
   const { organizations, currentOrgId, members } = useSelector((state) => state.organizations);
-  const { connections } = useSelector((state) => state.ai);
   const currentOrg = organizations.find((o) => o.id === currentOrgId);
   const isSuperuser = user.role === "superuser";
   const showInvoices = computeIsAdminOrOwner(user, members);
-  // The assistant chat shows only once the user has (or has been shared) at least
-  // one AI subscription (ai-instruct-132).
-  const aiEnabled = connections.length > 0;
 
   useEffect(() => {
     if (currentOrgId) {
@@ -295,7 +298,15 @@ const Slidebar = () => {
         </div>
       </div>
 
-      <EditProfileModal show={showEditProfile} onClose={() => setShowEditProfile(false)} user={user} />
+      <EditProfileModal
+        show={showEditProfile}
+        onClose={() => {
+          setShowEditProfile(false);
+          setProfileFocus(null);
+        }}
+        user={user}
+        focusSection={profileFocus}
+      />
       <AndroidQrModal show={showAndroidQr} onClose={() => setShowAndroidQr(false)} url={androidDownloadUrl} />
 
       <div className={styles.Slideflex}>
@@ -305,12 +316,15 @@ const Slidebar = () => {
               {expanded ? <FaChevronLeft /> : <FaChevronRight />}
             </button>
           </Tooltip>
-          <SidebarNav expanded={expanded} isSuperuser={isSuperuser} showInvoices={showInvoices} aiEnabled={aiEnabled} />
+          <SidebarNav expanded={expanded} isSuperuser={isSuperuser} showInvoices={showInvoices} />
         </div>
         <div className={styles.pages}>
           <Routes>
             <Route path="/timetracker" element={<TimeTracker />}></Route>
-            {aiEnabled && <Route path="/assistant" element={<AiAssistantdiv />}></Route>}
+            <Route
+              path="/assistant"
+              element={<AiAssistantdiv onOpenAiSubscriptions={openAiSubscriptions} />}
+            ></Route>
             <Route path="/calendar" element={<Calendardiv />}></Route>
             <Route path="/reports" element={<Reportsdiv />}></Route>
             <Route path="/organizations" element={<Organizationsdiv />}></Route>

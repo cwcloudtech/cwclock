@@ -263,6 +263,11 @@ const Map<String, dynamic> fr = {
     'intro':
         "Connectez votre propre clé de fournisseur d'IA pour débloquer l'assistant, et partagez-la avec d'autres utilisateurs si vous le souhaitez.",
     'addSubscription': 'Ajouter un abonnement',
+    'createCwcloudAccount': 'Créer un compte CWCloud',
+    'goToSubscriptions': 'Aller aux abonnements IA',
+    'chatNoSubscriptionTitle': 'Aucun abonnement IA',
+    'chatNoSubscriptionModalBody': "Il vous faut un abonnement IA avant d'interroger l'assistant. Ajoutez-en un dans vos abonnements IA, ou créez un compte CWCloud pour en obtenir un.",
+    'signupLinkCopied': 'Lien copié : {{url}}',
     'editSubscription': "Modifier l'abonnement",
     'noSubscriptions':
         "Aucun abonnement pour l'instant. Ajoutez-en un pour utiliser l'assistant.",

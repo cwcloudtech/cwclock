@@ -59,14 +59,13 @@ class _MainTabsScreenState extends ConsumerState<MainTabsScreen> {
     final session = ref.watch(sessionProvider);
     final members = ref.watch(organizationsProvider).members;
     final showInvoices = perm.isAdminOrOwner(session.user, members);
-    final aiEnabled = ref.watch(aiProvider).enabled;
     final activeTab = ref.watch(mainTabProvider);
 
     final tabs = <_TabDef>[
       _TabDef(MainTab.timeTracker, t('timeTracker.title'), Icons.access_time, const TimeTrackerScreen()),
       _TabDef(MainTab.reports, t('reports.title'), Icons.description_outlined, const ReportsScreen()),
-      if (aiEnabled)
-        _TabDef(MainTab.assistant, t('ai.chatTab'), Icons.auto_awesome, const AiChatScreen()),
+      // Always shown: without a subscription the chat explains how to get one.
+      _TabDef(MainTab.assistant, t('ai.chatTab'), Icons.auto_awesome, const AiChatScreen()),
       if (showInvoices)
         _TabDef(MainTab.invoices, t('invoices.title'), Icons.receipt_long_outlined, const InvoicesScreen()),
       _TabDef(MainTab.settings, t('settings.title'), Icons.settings_outlined, const SettingsScreen()),

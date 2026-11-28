@@ -21,6 +21,7 @@ done
 echo "CWCLOCK_API_URL=${CWCLOCK_API_URL}" > .env.cwclock.ui
 echo "CWCLOCK_UI_URL=${CWCLOCK_UI_URL}" >> .env.cwclock.ui
 echo "CWCLOCK_MAX_IMAGE_SIZE=${CWCLOCK_MAX_IMAGE_SIZE}" >> .env.cwclock.ui
+echo "CWCLOCK_CWCLOUD_CONSOLE_URL=${CWCLOCK_CWCLOUD_CONSOLE_URL}" >> .env.cwclock.ui
 
 docker ps -a | grep -i cwclock | awk '{system ("docker rm -f "$1)}' || :
 docker login "${CI_REGISTRY}" --username "${CI_REGISTRY_USER}" --password "${CI_REGISTRY_PASSWORD}"

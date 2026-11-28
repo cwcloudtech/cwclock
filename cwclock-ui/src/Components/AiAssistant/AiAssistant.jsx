@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { FiSend, FiPlus, FiTrash2, FiMessageSquare, FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { FaExternalLinkAlt } from "react-icons/fa";
 import { toast } from "react-toastify";
 import Markdown from "../common/Markdown";
 import SingleSelect from "../common/SingleSelect";
 import Tooltip from "../common/Tooltip";
 import ConfirmModal from "../common/ConfirmModal";
-import EmptyState from "../common/EmptyState";
+import Modal from "../common/Modal";
+import Button from "../common/Button";
+import { cwcloudSignupUrl } from "../common/cwcloudConsole";
 import {
   listConnectionsApi,
   listConversationsApi,
@@ -28,7 +31,14 @@ const formatCreditDate = (value, locale) => {
   return date.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 };
 
-const AiAssistant = () => {
+// The i18n code the chat endpoint answers (428) when the caller has no usable
+// AI subscription; the chat treats it like having none on the client side.
+const AI_NOT_CONFIGURED = "errors.aiNotConfigured";
+
+// The chat is always reachable, subscription or not: asking without one opens a
+// modal pointing at the AI subscriptions (onOpenAiSubscriptions) and at the
+// CWCloud signup, and the typed prompt stays in the composer.
+const AiAssistant = ({ onOpenAiSubscriptions }) => {
   const { t, locale } = useI18n();
   const dispatch = useDispatch();
   const { user } = useSelector((state) => state.auth);
@@ -43,6 +53,7 @@ const AiAssistant = () => {
   // or { type: "one", id } (one conversation's trash icon). One modal serves both,
   // like uprodit.
   const [confirm, setConfirm] = useState(null);
+  const [showNoSubscription, setShowNoSubscription] = useState(false);
   // How long a generated-file download link stays valid, as the API reports it
   // (null until a chat/conversation response tells us). A message older than this
   // has its download link shown as expired.
@@ -125,6 +136,11 @@ const AiAssistant = () => {
     e.preventDefault();
     const text = input.trim();
     if (!text || isSending) return;
+    if (connections.length === 0) {
+      // No subscription: don't call the API, keep the prompt where it is.
+      setShowNoSubscription(true);
+      return;
+    }
     setInput("");
     setMessages((prev) => [...prev, { role: "user", content: text }]);
     try {
@@ -139,6 +155,15 @@ const AiAssistant = () => {
       if (res.conversationId) setConversationId(res.conversationId);
       dispatch(listConversationsApi(user.token));
     } catch (err) {
+      if (err?.response?.data?.i18n_code === AI_NOT_CONFIGURED) {
+        // The server knows of no usable subscription (e.g. a share was revoked):
+        // same modal, and the prompt goes back into the composer.
+        setMessages((prev) => prev.slice(0, -1));
+        setInput(text);
+        setShowNoSubscription(true);
+        dispatch(listConnectionsApi(user.token));
+        return;
+      }
       const message = apiErrorMessage(err, locale);
       toast.error(message, toastOptions);
       setMessages((prev) => [...prev, { role: "error", content: message }]);
@@ -176,14 +201,6 @@ const AiAssistant = () => {
     value: c.id,
     label: c.name || c.provider,
   }));
-
-  if (connections.length === 0) {
-    return (
-      <div className={styles.main}>
-        <EmptyState title={t("ai.chatNoSubscriptionTitle")} body={t("ai.chatNoSubscriptionBody")} />
-      </div>
-    );
-  }
 
   return (
     <div className={styles.main}>
@@ -356,6 +373,41 @@ const AiAssistant = () => {
           </Tooltip>
         </form>
       </section>
+
+      <Modal
+        show={showNoSubscription}
+        title={t("ai.chatNoSubscriptionTitle")}
+        onClose={() => setShowNoSubscription(false)}
+        footer={
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
+            <a
+              href={cwcloudSignupUrl()}
+              target="_blank"
+              rel="noreferrer"
+              className="cw-button cw-button--secondary"
+              title={t("ai.createCwcloudAccount")}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none" }}
+            >
+              <FaExternalLinkAlt style={{ fontSize: "12px" }} />
+              {t("ai.createCwcloudAccount")}
+            </a>
+            {onOpenAiSubscriptions && (
+              <Button
+                type="button"
+                onClick={() => {
+                  setShowNoSubscription(false);
+                  onOpenAiSubscriptions();
+                }}
+                title={t("ai.goToSubscriptions")}
+              >
+                {t("ai.goToSubscriptions")}
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <p>{t("ai.chatNoSubscriptionModalBody")}</p>
+      </Modal>
 
       <ConfirmModal
         show={confirm !== null}

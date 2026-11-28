@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../api/api_exception.dart';
 import '../../i18n/app_localizations.dart';
 import '../../providers/ai_provider.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/session_provider.dart';
 import '../../theme.dart';
 import '../../widgets/app_top_bar.dart';
+import '../../widgets/cwcloud_signup.dart';
 import '../../widgets/markdown_text.dart';
 
 class _Msg {
@@ -108,6 +113,11 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
   Future<void> _send() async {
     final text = _input.text.trim();
     if (text.isEmpty || ref.read(aiProvider).isSending) return;
+    if (ref.read(aiProvider).connections.isEmpty) {
+      // No subscription: don't call the API, keep the prompt in the field.
+      await _showNoSubscription();
+      return;
+    }
     _input.clear();
     setState(() => _messages.add(_Msg('user', text)));
     _scrollToBottom();
@@ -128,10 +138,52 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
       _scrollToBottom();
       await ref.read(aiProvider.notifier).listConversations();
     } catch (e) {
+      if (e is ApiException && e.i18nCode == 'errors.aiNotConfigured') {
+        // The server knows of no usable subscription (e.g. a share was revoked):
+        // same dialog, and the prompt goes back into the field.
+        setState(() => _messages.removeLast());
+        _input.text = text;
+        unawaited(ref.read(aiProvider.notifier).listConnections().then((_) {}, onError: (_) {}));
+        await _showNoSubscription();
+        return;
+      }
       final message = apiErrorMessage(e, ref.read(localeProvider));
       setState(() => _messages.add(_Msg('error', message)));
       _scrollToBottom();
     }
+  }
+
+  /// "Add an AI subscription first": go to the subscriptions screen, or create a
+  /// CWCloud account (same console URL as the subscriptions screen's link).
+  Future<void> _showNoSubscription() async {
+    final t = _t;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(t('ai.chatNoSubscriptionTitle')),
+        content: Text(t('ai.chatNoSubscriptionModalBody')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(t('common.cancel')),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              openCwcloudSignup(context, t);
+            },
+            child: Text(t('ai.createCwcloudAccount')),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              context.push('/ai/subscriptions');
+            },
+            child: Text(t('ai.goToSubscriptions')),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _openHistory() async {

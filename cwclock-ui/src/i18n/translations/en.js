@@ -692,6 +692,7 @@ const en = {
     title: "AI subscriptions",
     intro: "Connect your own AI provider key to unlock the assistant, and share it with other users if you like.",
     addSubscription: "Add subscription",
+    createCwcloudAccount: "Create a CWCloud account",
     editSubscription: "Edit subscription",
     noSubscriptions: "No subscriptions yet. Add one to use the assistant.",
     default: "Default",
@@ -739,7 +740,8 @@ const en = {
     downloadTemporaryHint: "Temporary download link — it expires after a while, so save the file soon.",
     downloadExpiredHint: "This download link has expired. Ask the assistant to generate the file again.",
     chatNoSubscriptionTitle: "No AI subscription yet",
-    chatNoSubscriptionBody: "Add an AI subscription from your profile to start chatting with the assistant.",
+    chatNoSubscriptionModalBody: "You need an AI subscription before asking the assistant. Add one in your AI subscriptions, or create a CWCloud account to get one.",
+    goToSubscriptions: "Go to AI subscriptions",
   },
   errors: {
     network: "Something went wrong. Please try again.",

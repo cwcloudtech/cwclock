@@ -38,6 +38,11 @@ COPY cwclock-mobile/ ./
 COPY .docker/android ./android/
 COPY VERSION ./VERSION
 
+# CWCloud console behind the app's "Create a CWCloud account" links, compiled in
+# with --dart-define (blank falls back to https://console.cwcloud.tech in
+# lib/common/cwcloud_console.dart).
+ARG CWCLOCK_CWCLOUD_CONSOLE_URL=https://console.cwcloud.tech
+
 # Release builds must be signed with a persistent key (see the signingConfigs
 # comment in android/app/build.gradle.kts) or self-update breaks with
 # "App not installed" every time the signing key rotates between builds
@@ -53,7 +58,7 @@ RUN --mount=type=secret,id=mobile_keystore,target=/run/secrets/mobile_keystore.j
     sed -i "s/^version: .*/version: ${VERSION}+${ANDROID_VERSION_CODE}/" pubspec.yaml && \
     flutter pub get && \
     if [ -s /run/secrets/mobile_keystore.jks ]; then export MOBILE_KEYSTORE_PATH=/run/secrets/mobile_keystore.jks; fi && \
-    flutter build apk --release && \
+    flutter build apk --release --dart-define=CWCLOCK_CWCLOUD_CONSOLE_URL="${CWCLOCK_CWCLOUD_CONSOLE_URL}" && \
     mv /app/build/app/outputs/flutter-apk/app-release.apk "/app/build/app/outputs/flutter-apk/cwclock-v${VERSION}.apk"
 
 # Stage api run

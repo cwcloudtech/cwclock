@@ -60,3 +60,5 @@ ui:
     ssl_redirect: true
   extra_env:
     CWCLOCK_MAX_IMAGE_SIZE: 2097152
+    # CWCloud console behind the "Create a CWCloud account" link (<url>/signup).
+    CWCLOCK_CWCLOUD_CONSOLE_URL: https://console.cwcloud.tech

@@ -693,6 +693,7 @@ const fr = {
     title: "Abonnements IA",
     intro: "Connectez votre propre clé de fournisseur d'IA pour débloquer l'assistant, et partagez-la avec d'autres utilisateurs si vous le souhaitez.",
     addSubscription: "Ajouter un abonnement",
+    createCwcloudAccount: "Créer un compte CWCloud",
     editSubscription: "Modifier l'abonnement",
     noSubscriptions: "Aucun abonnement pour l'instant. Ajoutez-en un pour utiliser l'assistant.",
     default: "Par défaut",
@@ -740,7 +741,8 @@ const fr = {
     downloadTemporaryHint: "Lien de téléchargement temporaire — il expire après un moment, enregistrez le fichier rapidement.",
     downloadExpiredHint: "Ce lien de téléchargement a expiré. Demandez à l'assistant de régénérer le fichier.",
     chatNoSubscriptionTitle: "Aucun abonnement IA",
-    chatNoSubscriptionBody: "Ajoutez un abonnement IA depuis votre profil pour commencer à discuter avec l'assistant.",
+    chatNoSubscriptionModalBody: "Il vous faut un abonnement IA avant d'interroger l'assistant. Ajoutez-en un dans vos abonnements IA, ou créez un compte CWCloud pour en obtenir un.",
+    goToSubscriptions: "Aller aux abonnements IA",
   },
   errors: {
     network: "Une erreur est survenue. Veuillez réessayer.",

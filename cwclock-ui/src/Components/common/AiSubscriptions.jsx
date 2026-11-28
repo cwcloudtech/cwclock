@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { MdDeleteForever, MdEdit, MdStar, MdStarBorder } from "react-icons/md";
 import { FiShare2 } from "react-icons/fi";
+import { FaExternalLinkAlt } from "react-icons/fa";
 import Button from "./Button";
 import Modal from "./Modal";
 import SingleSelect from "./SingleSelect";
@@ -22,7 +23,22 @@ import {
 import { useI18n } from "../../i18n/I18nContext";
 import { apiErrorMessage } from "../../i18n/translate";
 import memberLabel from "./memberLabel";
+import { cwcloudSignupUrl } from "./cwcloudConsole";
 import styles from "./Styles/AiSubscriptions.module.css";
+
+const CwcloudSignupLink = ({ label }) => (
+  <a
+    href={cwcloudSignupUrl()}
+    target="_blank"
+    rel="noreferrer"
+    className="cw-button cw-button--secondary cw-button--sm"
+    title={label}
+    style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none" }}
+  >
+    <FaExternalLinkAlt style={{ fontSize: "12px" }} />
+    {label}
+  </a>
+);
 
 const emptyForm = { provider: "", name: "", token: "", model: "", baseUrl: "", maxTokens: "" };
 
@@ -211,12 +227,15 @@ const AiSubscriptions = ({ token }) => {
   const owned = (c) => c.ownerId === user.id || c.role === "owner";
 
   return (
-    <div className={styles.container}>
+    <div id="ai-subscriptions" className={styles.container}>
       <div className={styles.headingRow}>
         <h3 className={styles.heading}>{t("ai.title")}</h3>
-        <Button type="button" size="sm" onClick={openAdd} title={t("ai.addSubscription")}>
-          {t("ai.addSubscription")}
-        </Button>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          <CwcloudSignupLink label={t("ai.createCwcloudAccount")} />
+          <Button type="button" size="sm" onClick={openAdd} title={t("ai.addSubscription")}>
+            {t("ai.addSubscription")}
+          </Button>
+        </div>
       </div>
       <p className={styles.intro}>{t("ai.intro")}</p>
 
@@ -287,6 +306,9 @@ const AiSubscriptions = ({ token }) => {
               value={form.provider}
               onChange={(v) => setField("provider", v)}
             />
+            <div style={{ marginTop: 8 }}>
+              <CwcloudSignupLink label={t("ai.createCwcloudAccount")} />
+            </div>
           </div>
           <div className="cw-field">
             <label className="cw-label">{t("ai.name")}</label>

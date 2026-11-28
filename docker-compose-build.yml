@@ -35,6 +35,9 @@ services:
       context: .
       dockerfile: Dockerfile
       target: ui-and-mobile
+      # Compiled into the APK (--dart-define); see ci/app/compute-env.sh.
+      args:
+        CWCLOCK_CWCLOUD_CONSOLE_URL: ${CWCLOCK_CWCLOUD_CONSOLE_URL:-https://console.cwcloud.tech}
       secrets:
         - mobile_keystore
         - mobile_keystore_password

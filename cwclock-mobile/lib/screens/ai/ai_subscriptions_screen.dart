@@ -12,6 +12,7 @@ import '../../providers/session_provider.dart';
 import '../../theme.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_top_bar.dart';
+import '../../widgets/cwcloud_signup.dart';
 import '../../widgets/form_field.dart';
 import '../../widgets/select_field.dart';
 
@@ -82,6 +83,14 @@ class _AiSubscriptionsScreenState extends ConsumerState<AiSubscriptionsScreen> {
                     placeholder: t('ai.pickProvider'),
                     items: [for (final p in providers) SelectItem(p.name, p.label)],
                     onChanged: (v) => setLocal(() => provider = v),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                      label: Text(t('ai.createCwcloudAccount')),
+                      onPressed: () => openCwcloudSignup(context, t),
+                    ),
                   ),
                   AppFormField(
                     label: t('ai.name'),
@@ -334,6 +343,13 @@ class _AiSubscriptionsScreenState extends ConsumerState<AiSubscriptionsScreen> {
                 icon: Icons.add,
                 onPressed: () => _showForm(),
                 margin: EdgeInsets.only(top: AppSpacing.of(2)),
+              ),
+              AppButton(
+                title: t('ai.createCwcloudAccount'),
+                icon: Icons.open_in_new,
+                variant: AppButtonVariant.secondary,
+                onPressed: () => openCwcloudSignup(context, t),
+                margin: EdgeInsets.only(top: AppSpacing.of(1)),
               ),
               if (ai.connections.isEmpty)
                 Padding(

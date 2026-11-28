@@ -9,6 +9,9 @@ export CWCLOCK_API_URL="https://api.cwclock.me"
 export CWCLOCK_UI_URL="https://www.cwclock.me"
 export CWCLOCK_CORS_ENABLED="off"
 export CWCLOCK_MAX_IMAGE_SIZE="2097152"
+# CWCloud console behind the UI's "Create a CWCloud account" link (<url>/signup);
+# a CI/CD variable of the same name overrides it.
+export CWCLOCK_CWCLOUD_CONSOLE_URL="${CWCLOCK_CWCLOUD_CONSOLE_URL:-https://console.cwcloud.tech}"
 export CWCLOCK_OTEL_PROTO="otlp/grpc"
 export CWCLOCK_MAX_REPORT_SIZE=5000
 export CWCLOCK_ACTIVATION_MODE="email"
