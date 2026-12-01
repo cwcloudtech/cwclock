@@ -80,6 +80,10 @@ type auditData struct {
 // installs a multi-handler as the default logger, so the same record reaches
 // stdout and - when CWCLOCK_OTEL_ENDPOINT is set - the OTLP collector.
 func (s *AuditStore) Record(ctx context.Context, e AuditEvent) {
+	// A handler wired without a trail (unit tests) records nothing.
+	if s == nil {
+		return
+	}
 	// An entry with no detail stores an empty object rather than JSON null,
 	// so data->>'detail' is always an object for anything reading the table
 	// directly with SQL.

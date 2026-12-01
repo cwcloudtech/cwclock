@@ -63,7 +63,8 @@ func (s *ApiKeyStore) Create(ctx context.Context, userID, description string, ex
 }
 
 // ListByUser returns userID's API keys, most recently created first. The AI
-// assistant's own short-lived ai-agent-* tool keys are never listed.
+// assistant's own short-lived ai-agent-* tool keys are listed too, so the user
+// sees them and can revoke one through the normal Delete.
 func (s *ApiKeyStore) ListByUser(ctx context.Context, userID string) ([]models.ApiKey, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, user_id, description, expires_at, created_at, updated_at
@@ -83,10 +84,7 @@ func (s *ApiKeyStore) ListByUser(ctx context.Context, userID string) ([]models.A
 		}
 		keys = append(keys, k)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return models.VisibleApiKeys(keys), nil
+	return keys, rows.Err()
 }
 
 // PurgeExpiredByPrefix deletes userID's keys whose description starts with

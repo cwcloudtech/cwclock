@@ -17,16 +17,3 @@ func TestIsAIToolKey(t *testing.T) {
 		}
 	}
 }
-
-// The assistant's tool keys never appear in a user's (or anyone's) listing.
-func TestVisibleApiKeysHidesToolKeys(t *testing.T) {
-	keys := []ApiKey{
-		{ID: "1", Description: "CI deploy"},
-		{ID: "2", Description: "ai-agent-x7k2p9"},
-		{ID: "3", Description: "mobile"},
-	}
-	got := VisibleApiKeys(keys)
-	if len(got) != 2 || got[0].ID != "1" || got[1].ID != "3" {
-		t.Errorf("VisibleApiKeys = %+v; want keys 1 and 3", got)
-	}
-}

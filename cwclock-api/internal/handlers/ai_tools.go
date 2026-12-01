@@ -181,6 +181,17 @@ func (h *AIHandler) toolCwclockAPI(r *http.Request, apiKey, method, path string,
 	defer resp.Body.Close()
 	contentType := resp.Header.Get("Content-Type")
 
+	// A 401 while we did send a tool key means the key is gone: the user revoked
+	// it from their API-keys screen while the assistant was working (or it expired).
+	if resp.StatusCode == http.StatusUnauthorized && apiKey != "" {
+		return aiToolJSON(map[string]any{
+			"status": resp.StatusCode, "revoked": true,
+			"note": "the temporary access key this assistant uses for the cwclock API was revoked, " +
+				"probably by the user. Stop calling the cwclock_api tool for the rest of this answer, " +
+				"do not retry, and tell the user their data could not be accessed because the " +
+				"assistant's temporary access key was revoked",
+		})
+	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		return aiToolJSON(map[string]any{
 			"status": resp.StatusCode, "forbidden": true,

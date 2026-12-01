@@ -23,6 +23,12 @@ import styles from "./Styles/ApiKeys.module.css";
 
 const initialFields = { description: "", expiresAt: "" };
 
+// The assistant mints a short-lived "ai-agent-xxxxxx" key per question for its
+// tool calls and deletes it once it has answered. It is listed so the user can see
+// it and revoke it, even while the assistant is still working.
+const AI_AGENT_KEY_PREFIX = "ai-agent-";
+const isAiAgentKey = (key) => (key.description || "").toLowerCase().startsWith(AI_AGENT_KEY_PREFIX);
+
 const ApiKeys = () => {
   const { t } = useI18n();
   const dispatch = useDispatch();
@@ -127,9 +133,23 @@ const ApiKeys = () => {
       <ul className="cw-list">
         {keys.map((key) => (
           <li className={`cw-list-item ${styles.keyRow}`} key={key.id}>
-            <strong className={styles.description}>{key.description}</strong>
+            <span className={styles.descriptionCell}>
+              <strong className={styles.description}>{key.description}</strong>
+              {isAiAgentKey(key) && (
+                <span className={styles.aiAgentBadge} title={t("apiKeys.aiAgentBadgeHint")}>
+                  {t("apiKeys.aiAgentBadge")}
+                </span>
+              )}
+            </span>
             <span className={styles.expiresAt}>
-              {key.expiresAt ? t("apiKeys.expiresOn", { date: new Date(key.expiresAt).toLocaleDateString() }) : t("apiKeys.neverExpires")}
+              {key.expiresAt
+                ? t("apiKeys.expiresOn", {
+                    // The assistant's keys live a couple of hours: show the time too.
+                    date: isAiAgentKey(key)
+                      ? new Date(key.expiresAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })
+                      : new Date(key.expiresAt).toLocaleDateString(),
+                  })
+                : t("apiKeys.neverExpires")}
             </span>
             <div className={styles.rowActions}>
               <Tooltip label={t("common.delete")}>

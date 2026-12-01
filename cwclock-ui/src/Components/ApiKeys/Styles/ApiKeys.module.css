@@ -35,6 +35,23 @@
   white-space: nowrap;
 }
 
+.descriptionCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.aiAgentBadge {
+  font-size: 0.72rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--cw-primary-tint);
+  color: var(--cw-primary-700);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .expiresAt {
   color: var(--cw-text-muted);
   font-size: 0.9rem;

@@ -3,11 +3,13 @@ package handlers
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"log/slog"
 	"math/big"
 	"time"
 
 	"cwclock-api/internal/models"
+	"cwclock-api/internal/store"
 )
 
 // The assistant's tool credential. The cwclock_api tool calls this very API as the
@@ -16,7 +18,9 @@ import (
 // dedicated, short-lived API key for the caller, the tool authenticates with that
 // key alone (X-Api-Key), and the key is deleted as soon as the answer is settled —
 // success, provider error or panic alike. If the deletion fails the key simply
-// expires; the next mint for the same user purges such expired leftovers.
+// expires; the next mint for the same user purges such expired leftovers. The key
+// is visible in the user's API-key list, and they may revoke it at any time — even
+// mid-prompt: the tool's next call then gets a 401 and tells the model to stop.
 
 const (
 	// aiToolKeySuffixLen / aiToolKeyAlphabet shape the random part of the key's
@@ -98,7 +102,13 @@ func (h *AIHandler) withToolKey(ctx context.Context, userID string, fn func(apiK
 	defer func() {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), aiToolKeyCleanupTimeout)
 		defer cancel()
-		if err := h.toolKeys.Delete(cleanup, userID, key.ID); err != nil {
+		err := h.toolKeys.Delete(cleanup, userID, key.ID)
+		switch {
+		case err == nil:
+		case errors.Is(err, store.ErrNotFound):
+			// The user revoked it from the API-keys screen mid-prompt: nothing to do.
+			slog.Debug("ai: tool key already deleted")
+		default:
 			slog.Warn("ai: could not delete the tool key, it will expire", "err", err, "expiresAt", expiresAt)
 		}
 	}()

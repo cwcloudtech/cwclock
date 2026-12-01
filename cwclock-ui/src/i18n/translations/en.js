@@ -630,6 +630,8 @@ const en = {
     expiresAt: "Expiration date (optional)",
     expiresOn: "Expires on {{date}}",
     neverExpires: "Never expires",
+    aiAgentBadge: "AI agent temporary key",
+    aiAgentBadgeHint: "Temporary key the AI assistant uses while answering; it is deleted automatically. Revoke it to cut the assistant off immediately.",
     emptyTitle: "No API keys yet",
     emptyBody: "Create your first API key above to get started.",
     createdTitle: "API key created",

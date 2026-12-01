@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -14,18 +15,26 @@ import (
 	"cwclock-api/internal/utils"
 )
 
-type ApiKeyHandler struct {
-	auditor
-	keys *store.ApiKeyStore
+// apiKeyStore is what the API-key endpoints need from *store.ApiKeyStore.
+type apiKeyStore interface {
+	ListByUser(ctx context.Context, userID string) ([]models.ApiKey, error)
+	Create(ctx context.Context, userID, description string, expiresAt *time.Time) (models.ApiKey, string, error)
+	Delete(ctx context.Context, userID, id string) error
 }
 
-func NewApiKeyHandler(keys *store.ApiKeyStore, audit *store.AuditStore) *ApiKeyHandler {
+type ApiKeyHandler struct {
+	auditor
+	keys apiKeyStore
+}
+
+func NewApiKeyHandler(keys apiKeyStore, audit *store.AuditStore) *ApiKeyHandler {
 	return &ApiKeyHandler{auditor: newAuditor(audit), keys: keys}
 }
 
 // List returns the connected user's own API keys - this is self-service,
 // there is no admin view over other users' keys. The assistant's ai-agent-*
-// tool keys are filtered out by the store.
+// tool keys are listed too, and Delete revokes one like any other key, even
+// mid-prompt (the assistant's next tool call then gets a 401).
 func (h *ApiKeyHandler) List(w http.ResponseWriter, r *http.Request) {
 	userID, _ := middleware.UserIDFromContext(r.Context())
 
@@ -55,8 +64,8 @@ func (h *ApiKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The ai-agent- prefix is reserved for the assistant's own short-lived tool
-	// keys, which are hidden from listings and purged once expired: a user key
-	// carrying it would vanish from the UI and could be swept away.
+	// keys, which are purged once expired: a user key carrying it could be swept
+	// away.
 	if models.IsAIToolKey(strings.TrimSpace(p.Description)) {
 		writeError(w, http.StatusBadRequest, "This description prefix is reserved", CodeApiKeyReservedPrefix)
 		return

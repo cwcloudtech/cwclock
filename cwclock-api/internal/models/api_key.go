@@ -31,9 +31,10 @@ type ApiKeyCreated struct {
 // AIToolKeyPrefix names the short-lived API keys the AI assistant mints for
 // itself, one per chat prompt, so its cwclock_api tool authenticates with a
 // dedicated, revocable credential instead of the caller's own JWT/API key. The
-// prefix is reserved: such keys are hidden from every API-key listing, a user
-// cannot create a key whose description carries it, and an expired one is
-// purged the next time the assistant mints a key for the same user.
+// prefix is reserved: a user cannot create a key whose description carries it,
+// and an expired one is purged the next time the assistant mints a key for the
+// same user. Such keys are listed like any other (transparency), so the user can
+// see and revoke one, even while the assistant is still answering.
 const AIToolKeyPrefix = "ai-agent-"
 
 // IsAIToolKey reports whether description names one of the assistant's own
@@ -41,16 +42,4 @@ const AIToolKeyPrefix = "ai-agent-"
 func IsAIToolKey(description string) bool {
 	return len(description) >= len(AIToolKeyPrefix) &&
 		strings.EqualFold(description[:len(AIToolKeyPrefix)], AIToolKeyPrefix)
-}
-
-// VisibleApiKeys drops the assistant's own tool keys from a listing: they are
-// an implementation detail of one chat prompt, never something to manage.
-func VisibleApiKeys(keys []ApiKey) []ApiKey {
-	visible := make([]ApiKey, 0, len(keys))
-	for _, k := range keys {
-		if !IsAIToolKey(k.Description) {
-			visible = append(visible, k)
-		}
-	}
-	return visible
 }

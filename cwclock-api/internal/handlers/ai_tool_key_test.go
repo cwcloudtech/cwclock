@@ -1,8 +1,11 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -10,7 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
+	"cwclock-api/internal/middleware"
 	"cwclock-api/internal/models"
+	"cwclock-api/internal/store"
 )
 
 // fakeToolKeys records what the tool-key flow asks of the API-key store.
@@ -239,5 +246,130 @@ func TestApiKeyCreateRefusesTheReservedPrefix(t *testing.T) {
 	h.Create(rec, req)
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), CodeApiKeyReservedPrefix) {
 		t.Errorf("status %d body %s; want 400 %s", rec.Code, rec.Body.String(), CodeApiKeyReservedPrefix)
+	}
+}
+
+// fakeApiKeys is an in-memory API-key store for the API-key endpoints.
+type fakeApiKeys struct {
+	keys []models.ApiKey
+}
+
+func (f *fakeApiKeys) ListByUser(_ context.Context, userID string) ([]models.ApiKey, error) {
+	out := []models.ApiKey{}
+	for _, k := range f.keys {
+		if k.UserID == userID {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeApiKeys) Create(_ context.Context, userID, description string, expiresAt *time.Time) (models.ApiKey, string, error) {
+	k := models.ApiKey{ID: "new", UserID: userID, Description: description, ExpiresAt: expiresAt}
+	f.keys = append(f.keys, k)
+	return k, "token", nil
+}
+
+func (f *fakeApiKeys) Delete(_ context.Context, userID, id string) error {
+	for i, k := range f.keys {
+		if k.ID == id && k.UserID == userID {
+			f.keys = append(f.keys[:i], f.keys[i+1:]...)
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
+func (f *fakeApiKeys) PurgeExpiredByPrefix(context.Context, string, string) (int64, error) {
+	return 0, nil
+}
+
+func asUser(r *http.Request, userID string) *http.Request {
+	return r.WithContext(middleware.WithUserID(r.Context(), userID))
+}
+
+// The assistant's tool keys are listed like any other key (transparency).
+func TestApiKeyListShowsToolKeys(t *testing.T) {
+	expires := time.Now().Add(2 * time.Hour)
+	keys := &fakeApiKeys{keys: []models.ApiKey{
+		{ID: "1", UserID: "user-1", Description: "CI deploy"},
+		{ID: "2", UserID: "user-1", Description: "ai-agent-x7k2p9", ExpiresAt: &expires},
+	}}
+	h := NewApiKeyHandler(keys, nil)
+
+	rec := httptest.NewRecorder()
+	h.List(rec, asUser(httptest.NewRequest(http.MethodGet, "/v1/apikeys", nil), "user-1"))
+
+	var got []models.ApiKey
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[1].Description != "ai-agent-x7k2p9" || got[1].ExpiresAt == nil {
+		t.Errorf("listing = %+v; want both keys, the tool key with its expiration", got)
+	}
+}
+
+// The user revokes a tool key through the normal delete endpoint, even while the
+// assistant is still answering; the agent's deferred delete then finds it gone.
+func TestUserCanRevokeToolKeyMidPrompt(t *testing.T) {
+	keys := &fakeApiKeys{}
+	h := (&AIHandler{}).WithToolKeys(keys, time.Hour)
+	userKeys := NewApiKeyHandler(keys, nil)
+
+	h.withToolKey(context.Background(), "user-1", func(apiKey string) {
+		if len(keys.keys) != 1 || !models.IsAIToolKey(keys.keys[0].Description) {
+			t.Fatalf("keys = %+v; want the minted tool key", keys.keys)
+		}
+		routeCtx := chi.NewRouteContext()
+		routeCtx.URLParams.Add("id", keys.keys[0].ID)
+		req := httptest.NewRequest(http.MethodDelete, "/v1/apikeys/"+keys.keys[0].ID, nil)
+		req = asUser(req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx)), "user-1")
+		rec := httptest.NewRecorder()
+		userKeys.Delete(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("delete status %d body %s; want 200", rec.Code, rec.Body.String())
+		}
+	})
+
+	if len(keys.keys) != 0 {
+		t.Errorf("keys = %+v; want none left", keys.keys)
+	}
+}
+
+// A deferred delete of a key the user already revoked is not an error.
+func TestWithToolKeyToleratesAlreadyDeletedKey(t *testing.T) {
+	keys := &fakeToolKeys{deleteErr: store.ErrNotFound}
+	h := (&AIHandler{}).WithToolKeys(keys, time.Hour)
+
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	defer slog.SetDefault(prev)
+
+	h.withToolKey(context.Background(), "user-1", func(string) {})
+
+	if keys.deletedID != "key-1" {
+		t.Errorf("deleted %q; want a delete attempted", keys.deletedID)
+	}
+	if strings.Contains(logs.String(), "tool key") && strings.Contains(logs.String(), "delete") {
+		t.Errorf("already-deleted key logged above DEBUG: %s", logs.String())
+	}
+}
+
+// A 401 while the tool sent its key means the key was revoked mid-prompt: the
+// model is told to stop and tell the user, not to retry.
+func TestToolCwclockAPIRevokedKeyNote(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer api.Close()
+
+	h := &AIHandler{apiBaseURL: api.URL}
+	chat := httptest.NewRequest(http.MethodPost, "/v1/ai/chat", nil)
+	result := h.toolCwclockAPI(chat, "revoked-token", http.MethodGet, "/v1/organizations", nil)
+
+	if !strings.Contains(result, `"revoked":true`) || !strings.Contains(result, "revoked") ||
+		!strings.Contains(result, "do not retry") || !strings.Contains(result, "tell the user") {
+		t.Errorf("result = %s; want the revoked-key note", result)
 	}
 }

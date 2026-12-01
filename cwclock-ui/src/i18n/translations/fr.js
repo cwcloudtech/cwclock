@@ -631,6 +631,8 @@ const fr = {
     expiresAt: "Date d'expiration (optionnelle)",
     expiresOn: "Expire le {{date}}",
     neverExpires: "N'expire jamais",
+    aiAgentBadge: "Clé temporaire de l'agent IA",
+    aiAgentBadgeHint: "Clé temporaire utilisée par l'assistant IA pendant qu'il répond ; elle est supprimée automatiquement. Révoquez-la pour couper son accès immédiatement.",
     emptyTitle: "Aucune clé API pour le moment",
     emptyBody: "Créez votre première clé API ci-dessus pour commencer.",
     createdTitle: "Clé API créée",
