@@ -156,7 +156,8 @@ func main() {
 	// can hand the user a clickable link.
 	aiDownloadStore := aidownload.New(cfg.AIDownloadDir, cfg.AIDownloadTTL, cfg.AIDownloadSweep, cfg.AIDownloadMaxBytes, cfg.APIBaseURL, tel.Logger)
 	go aiDownloadStore.StartSweeper(ctx)
-	aiHandler := handlers.NewAIHandler(aiStore, userStore, orgStore, fmt.Sprintf("http://127.0.0.1:%s", cfg.Port), aiDownloadStore, auditStore).WithNotifier(discord)
+	aiHandler := handlers.NewAIHandler(aiStore, userStore, orgStore, fmt.Sprintf("http://127.0.0.1:%s", cfg.Port), aiDownloadStore, auditStore).WithNotifier(discord).
+		WithToolKeys(apiKeyStore, cfg.AIToolKeyTTL)
 	aiDownloadHandler := handlers.NewAIDownloadHandler(aiDownloadStore)
 	holidayHandler := handlers.NewHolidayHandler(holidayStore, auditStore)
 	workingDayHandler := handlers.NewWorkingDayHandler(timeEntryStore, clientStore, orgStore, projectStore, holidayStore, auditStore).WithNotifier(discord)

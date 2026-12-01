@@ -84,7 +84,10 @@ func (h *AIHandler) aiTools() []ai.Tool {
 // runTool executes one tool call and returns its result as a JSON string. It never
 // returns an error: a failed tool reports the failure to the model as data, so the
 // agent loop and the chat carry on.
-func (h *AIHandler) runTool(r *http.Request, call ai.ToolCall) string {
+//
+// apiKey is the prompt's short-lived ai-agent-* tool key: the only credential the
+// tool ever sends.
+func (h *AIHandler) runTool(r *http.Request, call ai.ToolCall, apiKey string) string {
 	switch call.Name {
 	case toolCwclockAPIName:
 		var args struct {
@@ -93,23 +96,26 @@ func (h *AIHandler) runTool(r *http.Request, call ai.ToolCall) string {
 			Body   json.RawMessage `json:"body"`
 		}
 		_ = json.Unmarshal(call.Args, &args)
-		return h.toolCwclockAPI(r, args.Method, args.Path, args.Body)
+		return h.toolCwclockAPI(r, apiKey, args.Method, args.Path, args.Body)
 	default:
 		return aiToolErrorJSON("unknown tool")
 	}
 }
 
 // toolCwclockAPI performs one GET or POST against cwclock's own API as the signed-in
-// user and returns the response as a JSON string the model reads. The whole point is
-// that it carries the CALLER's own credential — the X-Api-Key or Bearer token that
-// authenticated the incoming chat — so the API's own authorization decides what
-// comes back: an admin reaches invoice generation, a member is refused (403),
-// surfaced here as data so the model says "you don't have permission". GET and POST
+// user and returns the response as a JSON string the model reads. It authenticates
+// with apiKey — the short-lived ai-agent-* API key minted for this prompt for the
+// caller (deleted once the answer is settled) — sent as X-Api-Key; the caller's own
+// JWT / API key is NEVER forwarded. The key acts as the caller, so the API's own
+// authorization decides what comes back: an admin reaches invoice generation, a
+// member is refused (403), surfaced here as data so the model says "you don't have
+// permission". With no key (minting failed) the call goes out unauthenticated and
+// its 401 is relayed the same way. GET and POST
 // only (no delete/update), so the model can read and generate but never destroy. The
-// path is pinned to this API (relative, under /v1/), so the user's token can never
-// be pointed somewhere else. Every failure is returned as JSON, not an error, so a
+// path is pinned to this API (relative, under /v1/), so the tool key can never be
+// pointed somewhere else. Every failure is returned as JSON, not an error, so a
 // bad tool call never breaks the chat.
-func (h *AIHandler) toolCwclockAPI(r *http.Request, method, path string, body json.RawMessage) string {
+func (h *AIHandler) toolCwclockAPI(r *http.Request, apiKey, method, path string, body json.RawMessage) string {
 	if h.apiBaseURL == "" {
 		return aiToolJSON(map[string]any{"error": "cwclock api access unavailable"})
 	}
@@ -155,13 +161,10 @@ func (h *AIHandler) toolCwclockAPI(r *http.Request, method, path string, body js
 	if err != nil {
 		return aiToolJSON(map[string]any{"error": "could not build the request"})
 	}
-	// Forward whatever credential authenticated the chat (X-Api-Key for mobile,
-	// Bearer for web); the self-call then acts as exactly this user.
-	if apiKey := r.Header.Get("X-Api-Key"); apiKey != "" {
+	// Only the prompt's own tool key: the caller's Authorization / X-Api-Key headers
+	// are deliberately not copied, so their credential never reaches a tool call.
+	if apiKey != "" {
 		req.Header.Set("X-Api-Key", apiKey)
-	}
-	if auth := r.Header.Get("Authorization"); auth != "" {
-		req.Header.Set("Authorization", auth)
 	}
 	if cid := r.Header.Get("X-Cid"); cid != "" {
 		req.Header.Set("X-Cid", cid)

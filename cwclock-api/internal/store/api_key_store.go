@@ -62,7 +62,8 @@ func (s *ApiKeyStore) Create(ctx context.Context, userID, description string, ex
 	return k, token, nil
 }
 
-// ListByUser returns userID's API keys, most recently created first.
+// ListByUser returns userID's API keys, most recently created first. The AI
+// assistant's own short-lived ai-agent-* tool keys are never listed.
 func (s *ApiKeyStore) ListByUser(ctx context.Context, userID string) ([]models.ApiKey, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, user_id, description, expires_at, created_at, updated_at
@@ -82,7 +83,28 @@ func (s *ApiKeyStore) ListByUser(ctx context.Context, userID string) ([]models.A
 		}
 		keys = append(keys, k)
 	}
-	return keys, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return models.VisibleApiKeys(keys), nil
+}
+
+// PurgeExpiredByPrefix deletes userID's keys whose description starts with
+// prefix and whose expiration has passed (timestamp precision). It is how the
+// AI assistant cleans up the ai-agent-* tool keys a failed deletion left behind:
+// the prefix is reserved for those (users can't create one), and a key without
+// an expiration is never touched. Returns how many keys were removed.
+func (s *ApiKeyStore) PurgeExpiredByPrefix(ctx context.Context, userID, prefix string) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `
+		DELETE FROM api_keys
+		WHERE user_id = $1
+		  AND lower(left(description, length($2))) = lower($2)
+		  AND expires_at IS NOT NULL AND expires_at <= now()
+	`, userID, prefix)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 // Delete revokes an API key, scoped to its owner so a user can never revoke

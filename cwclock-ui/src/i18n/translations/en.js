@@ -771,6 +771,7 @@ const en = {
     nameAndSurnameRequired: "Please add name and surname fields.",
     passwordsMismatch: "Passwords do not match.",
     apiKeyDescription: "Please add a description.",
+    apiKeyReservedPrefix: "Descriptions starting with \"ai-agent-\" are reserved for the assistant. Please pick another description.",
     invalidExpiration: "Please add a valid expiration date.",
     imageTooLarge: "This image is too large.",
     invalidInvoiceStatus: "Please pick a valid invoice status.",

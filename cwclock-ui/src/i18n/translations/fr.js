@@ -772,6 +772,7 @@ const fr = {
     nameAndSurnameRequired: "Veuillez renseigner le prénom et le nom.",
     passwordsMismatch: "Les mots de passe ne correspondent pas.",
     apiKeyDescription: "Veuillez renseigner une description.",
+    apiKeyReservedPrefix: "Les descriptions commençant par \"ai-agent-\" sont réservées à l'assistant. Veuillez en choisir une autre.",
     invalidExpiration: "Veuillez renseigner une date d'expiration valide.",
     imageTooLarge: "Cette image est trop volumineuse.",
     invalidInvoiceStatus: "Veuillez choisir un statut de facture valide.",

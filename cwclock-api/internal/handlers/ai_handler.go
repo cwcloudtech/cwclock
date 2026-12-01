@@ -63,6 +63,11 @@ type AIHandler struct {
 	// cost is visible without opening the audit trail. Optional and best-effort (a
 	// nil/disabled transport is a no-op and never affects the answer).
 	disc *notify.Discord
+	// toolKeys mints the per-prompt ai-agent-* API key the cwclock_api tool
+	// authenticates with (see ai_tool_key.go), living toolKeyTTL at most. Nil means
+	// the tool runs with no credential (fail closed).
+	toolKeys   aiToolKeyStore
+	toolKeyTTL time.Duration
 }
 
 // NewAIHandler builds the /v1/ai handler. users resolves a share target and its
@@ -615,15 +620,35 @@ func (h *AIHandler) chatAnswer(w http.ResponseWriter, r *http.Request, userID, c
 		return ai.Response{}, models.AIConnection{}, false
 	}
 
+	// The tools authenticate with a short-lived ai-agent-* key minted for this
+	// prompt and deleted as soon as the answer is settled (success, error or
+	// panic) — never with the caller's own JWT/API key.
+	var (
+		answer ai.Response
+		done   bool
+	)
+	h.withToolKey(r.Context(), userID, func(apiKey string) {
+		answer, done = h.agentLoop(w, r, connection, request, apiKey)
+	})
+	if !done {
+		return ai.Response{}, models.AIConnection{}, false
+	}
+	return answer, connection, true
+}
+
+// agentLoop offers the cwclock_api tool and runs the model's tool calls with
+// apiKey (the prompt's tool key, "" when none could be minted) until it answers.
+func (h *AIHandler) agentLoop(w http.ResponseWriter, r *http.Request, connection models.AIConnection,
+	request ai.Request, apiKey string) (ai.Response, bool) {
 	request.Tools = h.aiTools()
 	for round := 0; round < maxToolRounds; round++ {
 		answer, err := h.client.Ask(r.Context(), connection, request)
 		if err != nil {
 			h.writeProviderError(w, connection, err)
-			return ai.Response{}, models.AIConnection{}, false
+			return ai.Response{}, false
 		}
 		if len(answer.ToolCalls) == 0 {
-			return answer, connection, true
+			return answer, true
 		}
 		request.Messages = append(request.Messages,
 			ai.Turn{Role: models.AIChatRoleAssistant, Text: answer.Message, ToolCalls: answer.ToolCalls})
@@ -631,7 +656,7 @@ func (h *AIHandler) chatAnswer(w http.ResponseWriter, r *http.Request, userID, c
 			slog.Info("ai: tool call", "tool", call.Name, "provider", connection.Provider)
 			request.Messages = append(request.Messages, ai.Turn{
 				Role: ai.RoleTool, ToolCallID: call.ID, ToolName: call.Name,
-				Text: h.runTool(r, call),
+				Text: h.runTool(r, call, apiKey),
 			})
 		}
 	}
@@ -642,9 +667,9 @@ func (h *AIHandler) chatAnswer(w http.ResponseWriter, r *http.Request, userID, c
 	answer, err := h.client.Ask(r.Context(), connection, request)
 	if err != nil {
 		h.writeProviderError(w, connection, err)
-		return ai.Response{}, models.AIConnection{}, false
+		return ai.Response{}, false
 	}
-	return answer, connection, true
+	return answer, true
 }
 
 // writeProviderError maps a provider-call failure to the code the clients translate.

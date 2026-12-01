@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -23,7 +24,8 @@ func NewApiKeyHandler(keys *store.ApiKeyStore, audit *store.AuditStore) *ApiKeyH
 }
 
 // List returns the connected user's own API keys - this is self-service,
-// there is no admin view over other users' keys.
+// there is no admin view over other users' keys. The assistant's ai-agent-*
+// tool keys are filtered out by the store.
 func (h *ApiKeyHandler) List(w http.ResponseWriter, r *http.Request) {
 	userID, _ := middleware.UserIDFromContext(r.Context())
 
@@ -50,6 +52,13 @@ func (h *ApiKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	if utils.IsBlank(p.Description) {
 		writeError(w, http.StatusBadRequest, "Please add a description", CodeApiKeyDescription)
+		return
+	}
+	// The ai-agent- prefix is reserved for the assistant's own short-lived tool
+	// keys, which are hidden from listings and purged once expired: a user key
+	// carrying it would vanish from the UI and could be swept away.
+	if models.IsAIToolKey(strings.TrimSpace(p.Description)) {
+		writeError(w, http.StatusBadRequest, "This description prefix is reserved", CodeApiKeyReservedPrefix)
 		return
 	}
 

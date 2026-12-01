@@ -59,6 +59,10 @@ type Config struct {
 	// AIDownloadSweep is how often the background purge job runs (deleting files
 	// past their TTL); logged, not notified.
 	AIDownloadSweep time.Duration
+	// AIToolKeyTTL is the lifetime of the short-lived ai-agent-* API key the
+	// assistant mints per prompt for its cwclock_api tool (deleted as soon as the
+	// answer is settled; the TTL only bounds a key whose deletion failed).
+	AIToolKeyTTL time.Duration
 }
 
 // defaultMaxImageSize is applied when CWCLOCK_MAX_IMAGE_SIZE is unset or
@@ -89,6 +93,9 @@ const (
 	defaultAIDownloadTTL            = 30 * time.Minute
 	defaultAIDownloadSweep          = 5 * time.Minute
 	defaultAIDownloadMaxBytes int64 = 25 * 1024 * 1024
+	// defaultAIToolKeyTTLHours applies when CWCLOCK_AI_TOOL_KEY_TTL_HOURS is unset or
+	// isn't a positive number of hours.
+	defaultAIToolKeyTTLHours = 2
 )
 
 func Load() Config {
@@ -150,6 +157,11 @@ func Load() Config {
 		aiDownloadSweep = defaultAIDownloadSweep
 	}
 
+	aiToolKeyTTLHours, err := strconv.ParseFloat(strings.TrimSpace(utils.GetEnv("CWCLOCK_AI_TOOL_KEY_TTL_HOURS", "2")), 64)
+	if err != nil || aiToolKeyTTLHours <= 0 {
+		aiToolKeyTTLHours = defaultAIToolKeyTTLHours
+	}
+
 	return Config{
 		Port:                     utils.GetEnv("PORT", "8080"),
 		DatabaseURL:              fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=%s", user, pass, host, port, db, sslmode),
@@ -187,6 +199,7 @@ func Load() Config {
 		AIDownloadTTL:            aiDownloadTTL,
 		AIDownloadMaxBytes:       aiDownloadMaxBytes,
 		AIDownloadSweep:          aiDownloadSweep,
+		AIToolKeyTTL:             time.Duration(aiToolKeyTTLHours * float64(time.Hour)),
 	}
 }
 

@@ -32,6 +32,8 @@ api:
     # AI assistant downloadable reports/invoices (TTL'd temp files + purge job).
     CWCLOCK_AI_DOWNLOAD_TTL: 30m
     CWCLOCK_AI_DOWNLOAD_SWEEP_INTERVAL: 5m
+    # Lifetime (hours) of the assistant's per-prompt ai-agent-* tool API key.
+    CWCLOCK_AI_TOOL_KEY_TTL_HOURS: 2
 
 db:
   enabled: true
