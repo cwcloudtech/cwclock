@@ -18,6 +18,7 @@ import (
 	"cwclock-api/internal/handlers"
 	"cwclock-api/internal/metrics"
 	"cwclock-api/internal/middleware"
+	"cwclock-api/internal/netdial"
 	"cwclock-api/internal/notify"
 	"cwclock-api/internal/oidc"
 	"cwclock-api/internal/router"
@@ -32,6 +33,8 @@ import (
 const mfaIssuer = "CWClock"
 
 func main() {
+	netdial.Install() // outgoing calls fall back to IPv4
+
 	cfg := config.Load()
 	runtime.GOMAXPROCS(cfg.MaxWorkers)
 
