@@ -68,6 +68,9 @@ type AIHandler struct {
 	// the tool runs with no credential (fail closed).
 	toolKeys   aiToolKeyStore
 	toolKeyTTL time.Duration
+	// version is the deployment's version, reported in the MCP server's
+	// serverInfo. Informational; blank when unset.
+	version string
 }
 
 // NewAIHandler builds the /v1/ai handler. users resolves a share target and its
@@ -84,6 +87,13 @@ func NewAIHandler(connections *store.AIStore, users *store.UserStore, orgs *stor
 // and best-effort (a nil/disabled transport never affects the answer).
 func (h *AIHandler) WithNotifier(disc *notify.Discord) *AIHandler {
 	h.disc = disc
+	return h
+}
+
+// WithVersion sets the deployment version reported by the MCP server's
+// serverInfo. Optional; blank is fine.
+func (h *AIHandler) WithVersion(version string) *AIHandler {
+	h.version = version
 	return h
 }
 

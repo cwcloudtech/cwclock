@@ -260,6 +260,18 @@ func New(
 		// as an agent with cwclock's own API offered as a tool. Signed-in,
 		// active users only; the chat spends the caller's own (or a shared)
 		// subscription, there is no global provider key.
+		// MCP server (Model Context Protocol): exposes the assistant's tool
+		// (cwclock_api) and skills to an external LLM. MCPBearerKey first, so a
+		// client sending its API key as "Authorization: Bearer" authenticates.
+		r.Route("/ai/mcp", func(r chi.Router) {
+			r.Use(handlers.MCPBearerKey)
+			r.Use(middleware.Auth(jwtSecret, apiKeys))
+			r.Use(middleware.RequireActiveUser(users, activationMode, banAlerter))
+			r.Post("/", aiHandler.MCP)
+			r.Get("/", aiHandler.MCPNoStream)
+			r.Delete("/", aiHandler.MCPNoStream)
+		})
+
 		r.Route("/ai", func(r chi.Router) {
 			r.Use(middleware.Auth(jwtSecret, apiKeys))
 			r.Use(middleware.RequireActiveUser(users, activationMode, banAlerter))
