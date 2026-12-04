@@ -101,6 +101,11 @@ type aiConnectionData struct {
 	Model     string `json:"model,omitempty"`
 	MaxTokens int    `json:"maxTokens,omitempty"`
 	Token     string `json:"token,omitempty"`
+	// litellm-oidc-pkjwt only: the non-secret settings, and the two secrets kept
+	// beside the token (never sent back, blank on update keeps them).
+	OIDC        *models.AIConnectionOIDC `json:"oidc,omitempty"`
+	Credentials string                   `json:"credentials,omitempty"`
+	P12Password string                   `json:"p12Password,omitempty"`
 }
 
 const aiConnectionSelect = `
@@ -135,6 +140,11 @@ func scanAIConnection(row pgx.Row, withRole, withFormat bool) (models.AIConnecti
 	connection.MaxTokens = data.MaxTokens
 	connection.Token = data.Token
 	connection.HasToken = strings.TrimSpace(data.Token) != ""
+	connection.OIDC = data.OIDC
+	connection.Credentials = data.Credentials
+	connection.HasCredentials = strings.TrimSpace(data.Credentials) != ""
+	connection.P12Password = data.P12Password
+	connection.HasP12Password = data.P12Password != ""
 	connection.CreatedAt = created
 	connection.UpdatedAt = updated
 	return connection, nil
@@ -166,7 +176,7 @@ func (s *AIStore) ListFor(ctx context.Context, userID string) ([]models.AIConnec
 		if err != nil {
 			return nil, err
 		}
-		connection.Token = ""
+		connection.ClearSecrets()
 		connections = append(connections, connection)
 	}
 	return connections, rows.Err()
@@ -220,6 +230,7 @@ func (s *AIStore) Create(ctx context.Context, ownerID string, connection models.
 		Name: connection.Name, Provider: connection.Provider,
 		BaseURL: connection.BaseURL, Model: connection.Model,
 		MaxTokens: connection.MaxTokens, Token: connection.Token,
+		OIDC: connection.OIDC, Credentials: connection.Credentials, P12Password: connection.P12Password,
 	})
 	if err != nil {
 		return models.AIConnection{}, err
@@ -230,28 +241,35 @@ func (s *AIStore) Create(ctx context.Context, ownerID string, connection models.
 		RETURNING id, owner_id, data, created_at, updated_at`, ownerID, data), false, false)
 }
 
-// Update replaces a connection's settings. A blank token keeps the stored one.
+// Update replaces a connection's settings. A blank token (credentials, P12
+// password) keeps the stored one.
 func (s *AIStore) Update(ctx context.Context, id string, connection models.AIConnection) (models.AIConnection, error) {
 	data, err := json.Marshal(aiConnectionData{
 		Name: connection.Name, Provider: connection.Provider,
 		BaseURL: connection.BaseURL, Model: connection.Model,
-		MaxTokens: connection.MaxTokens,
+		MaxTokens: connection.MaxTokens, OIDC: connection.OIDC,
 	})
 	if err != nil {
 		return models.AIConnection{}, err
 	}
 
 	token := strings.TrimSpace(connection.Token)
+	credentials := strings.TrimSpace(connection.Credentials)
 	return scanAIConnection(s.pool.QueryRow(ctx, `
 		UPDATE ai_connections
 		SET data = (c.data || $2::jsonb) ||
 		           CASE WHEN $3 = '' THEN '{}'::jsonb
-		                ELSE jsonb_build_object('token', $3::text) END,
+		                ELSE jsonb_build_object('token', $3::text) END ||
+		           CASE WHEN $4 = '' THEN '{}'::jsonb
+		                ELSE jsonb_build_object('credentials', $4::text) END ||
+		           CASE WHEN $5 = '' THEN '{}'::jsonb
+		                ELSE jsonb_build_object('p12Password', $5::text) END,
 		    updated_at = now()
 		FROM ai_connections c
 		WHERE ai_connections.id = $1 AND c.id = $1
 		RETURNING ai_connections.id, ai_connections.owner_id, ai_connections.data,
-		          ai_connections.created_at, ai_connections.updated_at`, id, data, token), false, false)
+		          ai_connections.created_at, ai_connections.updated_at`,
+		id, data, token, credentials, connection.P12Password), false, false)
 }
 
 // Delete removes a connection. ErrNotFound when the id is absent.

@@ -40,7 +40,66 @@ const CwcloudSignupLink = ({ label }) => (
   </a>
 );
 
-const emptyForm = { provider: "", name: "", token: "", model: "", baseUrl: "", maxTokens: "" };
+const emptyForm = {
+  provider: "",
+  name: "",
+  token: "",
+  model: "",
+  baseUrl: "",
+  maxTokens: "",
+  // litellm-oidc-pkjwt only
+  standard: "openai",
+  tokenUrl: "",
+  credentials: "",
+  clientId: "",
+  keyId: "",
+  p12Password: "",
+  scopes: "",
+};
+
+// The provider authenticating with OIDC + private_key_jwt instead of an API key.
+const OIDC_PROVIDER = "litellm-oidc-pkjwt";
+
+// decodeBase64 is atob tolerant of whitespace, line breaks and missing padding;
+// null when the value is not base64.
+const decodeBase64 = (value) => {
+  const compact = value.replace(/\s+/g, "");
+  if (!compact || !/^[A-Za-z0-9+/]+=*$/.test(compact)) return null;
+  const unpadded = compact.replace(/=+$/, "");
+  try {
+    return window.atob(unpadded + "=".repeat((4 - (unpadded.length % 4)) % 4));
+  } catch (e) {
+    return null;
+  }
+};
+
+const isJsonObject = (value) => {
+  if (!value.startsWith("{")) return false;
+  try {
+    return typeof JSON.parse(value) === "object";
+  } catch (e) {
+    return false;
+  }
+};
+
+// detectOidcCredentials mirrors the API's detection, for the form's hint:
+// "json" (credentials JSON, raw or base64), "p12" (PKCS#12 bundle in base64,
+// possibly twice), "pem" (a PEM private key, raw or base64), "invalid", or ""
+// when empty. The API validates for real on save.
+const detectOidcCredentials = (raw) => {
+  const value = (raw || "").trim();
+  if (!value) return "";
+  if (isJsonObject(value)) return "json";
+  if (value.includes("-----BEGIN ")) return "pem";
+  const decoded = decodeBase64(value);
+  if (!decoded) return "invalid";
+  if (isJsonObject(decoded.trim())) return "json";
+  if (decoded.includes("-----BEGIN ")) return "pem";
+  if (decoded.charCodeAt(0) === 0x30) return "p12";
+  const inner = decodeBase64(decoded);
+  if (inner && inner.charCodeAt(0) === 0x30) return "p12";
+  return "invalid";
+};
 
 // randomSuffix is eight random hex chars, the tail of a suggested subscription
 // name, so "gpt-4o-mini" twice over reads as two different subscriptions (same
@@ -106,6 +165,12 @@ const AiSubscriptions = ({ token }) => {
   }, [shareEmail, sharing, dispatch, token]);
 
   const selectedProvider = providers.find((p) => p.name === form.provider);
+  const isOidc = form.provider === OIDC_PROVIDER;
+  const credentialsKind = detectOidcCredentials(form.credentials);
+  const standardOptions = [
+    { value: "openai", label: "OpenAI" },
+    { value: "anthropic", label: "Anthropic" },
+  ];
   const providerOptions = providers.map((p) => ({ value: p.name, label: p.label }));
 
   // The default name a blank field falls back to: "<model>-<random>", so two
@@ -130,6 +195,13 @@ const AiSubscriptions = ({ token }) => {
       model: c.model || "",
       baseUrl: c.baseUrl || "",
       maxTokens: c.maxTokens ? String(c.maxTokens) : "",
+      standard: c.oidc?.standard || "openai",
+      tokenUrl: c.oidc?.tokenUrl || "",
+      credentials: "",
+      clientId: c.oidc?.clientId || "",
+      keyId: c.oidc?.keyId || "",
+      p12Password: "",
+      scopes: c.oidc?.scopes || "",
     });
     setError("");
     setShowForm(true);
@@ -144,18 +216,33 @@ const AiSubscriptions = ({ token }) => {
       setError(t("ai.pickProviderError"));
       return;
     }
-    if (!editing && !form.token.trim()) {
+    if (!isOidc && !editing && !form.token.trim()) {
       setError(t("ai.keyRequired"));
+      return;
+    }
+    if (isOidc && !editing && !form.credentials.trim()) {
+      setError(t("ai.oidc.credentialsRequired"));
       return;
     }
     const payload = {
       provider: form.provider,
       name: form.name.trim() || suggestedName,
-      token: form.token.trim(),
+      token: isOidc ? "" : form.token.trim(),
       model: form.model.trim(),
       baseUrl: form.baseUrl.trim(),
       maxTokens: form.maxTokens ? Number(form.maxTokens) : 0,
     };
+    if (isOidc) {
+      Object.assign(payload, {
+        standard: form.standard || "openai",
+        tokenUrl: form.tokenUrl.trim(),
+        credentials: form.credentials.trim(),
+        clientId: form.clientId.trim(),
+        keyId: form.keyId.trim(),
+        p12Password: form.p12Password,
+        scopes: form.scopes.trim(),
+      });
+    }
     setBusy(true);
     try {
       if (editing) {
@@ -320,21 +407,112 @@ const AiSubscriptions = ({ token }) => {
               placeholder={suggestedName || t("ai.namePlaceholder")}
             />
           </div>
-          <div className="cw-field">
-            <label className="cw-label">{t("ai.apiKey")}</label>
-            <input
-              className="cw-input"
-              type="password"
-              autoComplete="off"
-              value={form.token}
-              onChange={(e) => setField("token", e.target.value)}
-              placeholder={
-                editing
-                  ? t("ai.keyLeaveBlank")
-                  : selectedProvider?.keyHint || t("ai.apiKey")
-              }
-            />
-          </div>
+          {isOidc ? (
+            <>
+              <div className="cw-field">
+                <label className="cw-label">{t("ai.oidc.standard")}</label>
+                <SingleSelect
+                  label={t("ai.oidc.standard")}
+                  allLabel="OpenAI"
+                  options={standardOptions}
+                  value={form.standard}
+                  onChange={(v) => setField("standard", v || "openai")}
+                />
+              </div>
+              <div className="cw-field">
+                <label className="cw-label">{t("ai.oidc.tokenUrl")}</label>
+                <input
+                  className="cw-input"
+                  type="text"
+                  value={form.tokenUrl}
+                  onChange={(e) => setField("tokenUrl", e.target.value)}
+                  placeholder="https://auth.example.com/oauth2/token"
+                />
+              </div>
+              <div className="cw-field">
+                <label className="cw-label">{t("ai.oidc.credentials")}</label>
+                <textarea
+                  className="cw-input"
+                  rows={5}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={form.credentials}
+                  onChange={(e) => setField("credentials", e.target.value)}
+                  placeholder={
+                    editing && editing.hasCredentials
+                      ? t("ai.oidc.credentialsLeaveBlank")
+                      : t("ai.oidc.credentialsPlaceholder")
+                  }
+                />
+                <p className={styles.intro}>
+                  {credentialsKind
+                    ? t(`ai.oidc.detected.${credentialsKind}`)
+                    : editing?.oidc?.credentialsKind
+                      ? t("ai.oidc.stored", { kind: t(`ai.oidc.detected.${editing.oidc.credentialsKind}`) })
+                      : t("ai.oidc.credentialsHint")}
+                </p>
+              </div>
+              <div className="cw-field">
+                <label className="cw-label">{t("ai.oidc.clientId")}</label>
+                <input
+                  className="cw-input"
+                  type="text"
+                  value={form.clientId}
+                  onChange={(e) => setField("clientId", e.target.value)}
+                  placeholder={t("ai.oidc.fromJson")}
+                />
+              </div>
+              <div className="cw-field">
+                <label className="cw-label">{t("ai.oidc.keyId")}</label>
+                <input
+                  className="cw-input"
+                  type="text"
+                  value={form.keyId}
+                  onChange={(e) => setField("keyId", e.target.value)}
+                  placeholder={t("ai.oidc.fromJson")}
+                />
+              </div>
+              <div className="cw-field">
+                <label className="cw-label">{t("ai.oidc.p12Password")}</label>
+                <input
+                  className="cw-input"
+                  type="password"
+                  autoComplete="new-password"
+                  value={form.p12Password}
+                  onChange={(e) => setField("p12Password", e.target.value)}
+                  placeholder={
+                    editing && editing.hasP12Password ? t("ai.keyLeaveBlank") : t("ai.oidc.fromJson")
+                  }
+                />
+              </div>
+              <div className="cw-field">
+                <label className="cw-label">{t("ai.oidc.scopes")}</label>
+                <input
+                  className="cw-input"
+                  type="text"
+                  value={form.scopes}
+                  onChange={(e) => setField("scopes", e.target.value)}
+                  placeholder={t("ai.oidc.scopesPlaceholder")}
+                />
+              </div>
+            </>
+          ) : (
+            <div className="cw-field">
+              <label className="cw-label">{t("ai.apiKey")}</label>
+              <input
+                className="cw-input"
+                type="password"
+                autoComplete="off"
+                value={form.token}
+                onChange={(e) => setField("token", e.target.value)}
+                placeholder={
+                  editing
+                    ? t("ai.keyLeaveBlank")
+                    : selectedProvider?.keyHint || t("ai.apiKey")
+                }
+              />
+            </div>
+          )}
           <div className="cw-field">
             <label className="cw-label">{t("ai.model")}</label>
             {/* Suggestions, not a fixed list — a vendor may ship a model the day

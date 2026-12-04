@@ -27,6 +27,11 @@ type LLMAgent struct {
 	apiKey          string
 	providerBaseUrl string
 	mcpInstructions *string
+	// litellm-oidc-pkjwt only: the API standard (openai | anthropic), the token
+	// source, and why it could not be built (reported on the first prompt).
+	standard string
+	oidc     *oidcAuth
+	oidcErr  error
 }
 
 // NewLLMAgent creates a new LLM agent connected to an MCP server
@@ -36,6 +41,9 @@ func NewLLMAgent(serverURL string, modelName string, provider string) *LLMAgent 
 	baseURL := utils.EMPTY
 	apiKey := utils.EMPTY
 	defaultModel := utils.EMPTY
+	standard := utils.EMPTY
+	var oidc *oidcAuth
+	var oidcErr error
 
 	switch providerName {
 	case "openrouter":
@@ -65,6 +73,24 @@ func NewLLMAgent(serverURL string, modelName string, provider string) *LLMAgent 
 		apiKey = config.GetCwcloudAPIKey()
 		defaultModel = "claude-sonnet"
 		providerName = "cwcloud"
+	case providerLiteLLMOIDC:
+		baseURL = oidcBaseURL(config.GetLiteLLMOIDCBaseURL())
+		defaultModel = config.GetLiteLLMOIDCModel()
+		standard = strings.ToLower(strings.TrimSpace(config.GetLiteLLMOIDCStandard()))
+		if standard != oidcStandardAnthropic {
+			standard = oidcStandardOpenAI
+		}
+		oidc, oidcErr = newOIDCAuth(oidcSettings{
+			TokenURL:    config.GetLiteLLMOIDCTokenURL(),
+			Credentials: config.GetLiteLLMOIDCCredentialsB64(),
+			ClientID:    config.GetLiteLLMOIDCClientID(),
+			KeyID:       config.GetLiteLLMOIDCKeyID(),
+			Password:    config.GetLiteLLMOIDCP12Password(),
+			Scopes:      config.GetLiteLLMOIDCScopes(),
+		})
+		if oidcErr == nil && utils.IsBlank(config.GetLiteLLMOIDCBaseURL()) {
+			oidcErr = fmt.Errorf("litellm_oidc_pkjwt_base_url config is not set")
+		}
 	default:
 		baseURL = config.GetOpenAIBaseURL()
 		apiKey = config.GetOpenAIAPIKey()
@@ -83,6 +109,9 @@ func NewLLMAgent(serverURL string, modelName string, provider string) *LLMAgent 
 		httpClient:      &http.Client{},
 		apiKey:          apiKey,
 		providerBaseUrl: strings.TrimRight(baseURL, "/"),
+		standard:        standard,
+		oidc:            oidc,
+		oidcErr:         oidcErr,
 	}
 }
 
@@ -309,7 +338,14 @@ func (agent *LLMAgent) ProcessConversation(messages []AgentConversationMessage, 
 func (agent *LLMAgent) ProcessConversationWithUsage(messages []AgentConversationMessage, settings AgentSettings) (*ConversationResult, error) {
 	ctx := context.Background()
 
-	if utils.IsBlank(agent.apiKey) {
+	if agent.provider == providerLiteLLMOIDC {
+		if agent.oidcErr != nil {
+			return nil, agent.oidcErr
+		}
+		if utils.IsBlank(agent.modelName) {
+			return nil, fmt.Errorf("a model is required for provider %s (--model or litellm_oidc_pkjwt_model)", agent.provider)
+		}
+	} else if utils.IsBlank(agent.apiKey) {
 		return nil, fmt.Errorf("LLM credentials are required for provider %s", agent.provider)
 	}
 
@@ -454,6 +490,12 @@ func (agent *LLMAgent) ProcessConversationWithUsage(messages []AgentConversation
 		result, err = agent.runGemini(ctx, effectiveMessages, maxTokens, geminiTools)
 	case "cwcloud":
 		result, err = agent.runCwcloud(ctx, effectiveMessages, maxTokens, cwcloudTools)
+	case providerLiteLLMOIDC:
+		if agent.standard == oidcStandardAnthropic {
+			result, err = agent.runAnthropic(ctx, effectiveMessages, maxTokens, claudeTools)
+		} else {
+			result, err = agent.runOpenAI(ctx, effectiveMessages, maxTokens, openAITools)
+		}
 	case "mistral":
 		result, err = agent.runOpenAI(ctx, effectiveMessages, maxTokens, openAITools)
 	default:
@@ -1238,7 +1280,7 @@ func (agent *LLMAgent) initializeMCPClient(ctx context.Context) error {
 
 // callClaude calls the Claude API
 func (agent *LLMAgent) callClaude(ctx context.Context, req ClaudeRequest) (*ClaudeResponse, error) {
-	if utils.IsBlank(agent.apiKey) {
+	if agent.oidc == nil && utils.IsBlank(agent.apiKey) {
 		return nil, fmt.Errorf("anthropic_api_key config is not set")
 	}
 
@@ -1247,16 +1289,9 @@ func (agent *LLMAgent) callClaude(ctx context.Context, req ClaudeRequest) (*Clau
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", agent.providerBaseUrl+"/messages", bytes.NewReader(reqBody))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("x-api-key", agent.apiKey)
-	httpReq.Header.Set("anthropic-version", "2023-06-01")
-
-	httpResp, err := agent.httpClient.Do(httpReq)
+	httpResp, err := agent.postProvider(ctx, agent.providerBaseUrl+"/messages", reqBody,
+		map[string]string{"anthropic-version": "2023-06-01"},
+		func(r *http.Request) { r.Header.Set("x-api-key", agent.apiKey) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to call Claude: %w", err)
 	}
@@ -1290,19 +1325,12 @@ func (agent *LLMAgent) callOpenAI(ctx context.Context, req OpenAIChatCompletionR
 	}
 
 	endpoint := agent.providerBaseUrl + "/chat/completions"
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(reqBody))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create OpenAI request: %w", err)
-	}
-
-	if utils.IsBlank(agent.apiKey) {
+	if agent.oidc == nil && utils.IsBlank(agent.apiKey) {
 		return nil, fmt.Errorf("api key config is not set")
 	}
 
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+agent.apiKey)
-
-	httpResp, err := agent.httpClient.Do(httpReq)
+	httpResp, err := agent.postProvider(ctx, endpoint, reqBody, nil,
+		func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+agent.apiKey) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to call OpenAI API: %w", err)
 	}

@@ -64,6 +64,8 @@ const requestTimeout = 300 * time.Second
 // Client talks to one user's connection.
 type Client struct {
 	http *http.Client
+	// oidc caches the access tokens of litellm-oidc-pkjwt connections.
+	oidc oidcTokens
 }
 
 // New builds the client with its own timeout-bounded HTTP client.
@@ -205,13 +207,20 @@ func (c *Client) Ask(ctx context.Context, connection models.AIConnection, reques
 
 	switch connection.Format {
 	case models.AIFormatAnthropic:
-		return c.askAnthropic(ctx, connection, model, request)
+		return c.askAnthropic(ctx, connection, model, request, map[string]string{
+			"x-api-key":         connection.Token,
+			"anthropic-version": "2023-06-01",
+		})
 	case models.AIFormatGemini:
 		return c.askGemini(ctx, connection, model, request)
 	case models.AIFormatCWCloud:
 		return c.askCWCloud(ctx, connection, model, request)
+	case models.AIFormatLiteLLMOIDC:
+		return c.askOIDC(ctx, connection, model, request)
 	default:
-		return c.askOpenAI(ctx, connection, model, request)
+		return c.askOpenAI(ctx, connection, model, request, map[string]string{
+			"Authorization": "Bearer " + connection.Token,
+		})
 	}
 }
 
@@ -244,8 +253,9 @@ type openAITool struct {
 	} `json:"function"`
 }
 
+// askOpenAI speaks chat-completions; headers carry the authentication.
 func (c *Client) askOpenAI(ctx context.Context, connection models.AIConnection,
-	model string, request Request) (Response, error) {
+	model string, request Request, headers map[string]string) (Response, error) {
 	body := struct {
 		Model     string          `json:"model"`
 		Messages  []openAIMessage `json:"messages"`
@@ -279,9 +289,7 @@ func (c *Client) askOpenAI(ctx context.Context, connection models.AIConnection,
 		Usage map[string]any `json:"usage"`
 		Model string         `json:"model"`
 	}
-	if err := c.call(ctx, connection, "/chat/completions", map[string]string{
-		"Authorization": "Bearer " + connection.Token,
-	}, body, &parsed); err != nil {
+	if err := c.call(ctx, connection, "/chat/completions", headers, body, &parsed); err != nil {
 		return Response{}, err
 	}
 	if len(parsed.Choices) == 0 {
@@ -354,8 +362,10 @@ type anthropicTool struct {
 	InputSchema map[string]any `json:"input_schema"`
 }
 
+// askAnthropic speaks the Messages API; headers carry the authentication and
+// the anthropic-version.
 func (c *Client) askAnthropic(ctx context.Context, connection models.AIConnection,
-	model string, request Request) (Response, error) {
+	model string, request Request, headers map[string]string) (Response, error) {
 	body := struct {
 		Model     string             `json:"model"`
 		System    string             `json:"system,omitempty"`
@@ -405,10 +415,7 @@ func (c *Client) askAnthropic(ctx context.Context, connection models.AIConnectio
 		Usage map[string]any `json:"usage"`
 		Model string         `json:"model"`
 	}
-	if err := c.call(ctx, connection, "/messages", map[string]string{
-		"x-api-key":         connection.Token,
-		"anthropic-version": "2023-06-01",
-	}, body, &parsed); err != nil {
+	if err := c.call(ctx, connection, "/messages", headers, body, &parsed); err != nil {
 		return Response{}, err
 	}
 

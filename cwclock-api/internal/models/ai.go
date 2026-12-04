@@ -21,7 +21,36 @@ const (
 	// AIFormatCWCloud is CWCloud's CWAI prompt API (POST /v1/ai/prompt): its own
 	// request shape, client-side tools included, so it runs the same agent loop.
 	AIFormatCWCloud = "cwcloud"
+	// AIFormatLiteLLMOIDC is an AI gateway (typically LiteLLM) behind an OIDC
+	// authorization server: a Bearer access token obtained by the client
+	// credentials grant with a private_key_jwt assertion (RFC 7523), then the
+	// OpenAI or the Anthropic wire format depending on the connection's Standard.
+	// It is also the provider's catalogue name.
+	AIFormatLiteLLMOIDC = "litellm-oidc-pkjwt"
 )
+
+// The API flavours an OIDC-authenticated gateway may speak (AIConnection.Standard).
+const (
+	AIStandardOpenAI    = "openai"
+	AIStandardAnthropic = "anthropic"
+)
+
+// AIConnectionOIDC is the non-secret part of a litellm-oidc-pkjwt connection.
+// The secrets (credentials, P12 password) live on AIConnection, write-only.
+type AIConnectionOIDC struct {
+	// Standard is openai | anthropic: which wire format the gateway is asked in.
+	Standard string `json:"standard"`
+	// TokenURL is the OIDC token endpoint, also the assertion audience.
+	TokenURL string `json:"tokenUrl"`
+	// ClientID / KeyID may be blank when the credentials JSON carries them.
+	ClientID string `json:"clientId"`
+	KeyID    string `json:"keyId"`
+	// Scopes is space or comma separated; blank sends no scope.
+	Scopes string `json:"scopes"`
+	// CredentialsKind is what the stored credentials were detected as
+	// (json | p12 | pem), for the form's hint.
+	CredentialsKind string `json:"credentialsKind"`
+}
 
 // Roles on a connection. Two, not three: there is no reading a connection without
 // spending it.
@@ -79,6 +108,14 @@ type AIConnection struct {
 	Token string `json:"-"`
 	// HasToken is what a client renders instead - whether a key is stored.
 	HasToken bool `json:"hasToken"`
+	// OIDC is set on litellm-oidc-pkjwt connections only.
+	OIDC *AIConnectionOIDC `json:"oidc,omitempty"`
+	// Credentials (a P12 bundle in base64 or a credentials JSON) and P12Password
+	// are write-only secrets, like Token; the Has* flags are what clients see.
+	Credentials    string `json:"-"`
+	HasCredentials bool   `json:"hasCredentials"`
+	P12Password    string `json:"-"`
+	HasP12Password bool   `json:"hasP12Password"`
 	// Role is the caller's own role on this connection (owner | user).
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -88,9 +125,23 @@ type AIConnection struct {
 // Configured reports whether this connection has enough to attempt a call - a shape
 // check, not a reachability one.
 func (c AIConnection) Configured() bool {
+	if c.IsOIDC() {
+		return strings.TrimSpace(c.BaseURL) != "" && c.OIDC != nil &&
+			strings.TrimSpace(c.OIDC.TokenURL) != "" && strings.TrimSpace(c.Credentials) != ""
+	}
 	return strings.TrimSpace(c.Provider) != "" &&
 		strings.TrimSpace(c.BaseURL) != "" &&
 		strings.TrimSpace(c.Token) != ""
+}
+
+// IsOIDC reports whether the connection authenticates with OIDC + private_key_jwt.
+func (c AIConnection) IsOIDC() bool {
+	return c.Format == AIFormatLiteLLMOIDC || c.Provider == AIFormatLiteLLMOIDC
+}
+
+// ClearSecrets drops every credential before a connection leaves the server.
+func (c *AIConnection) ClearSecrets() {
+	c.Token, c.Credentials, c.P12Password = "", "", ""
 }
 
 // AIConnectionACL is one line of a connection's access list, as its owner reads it:

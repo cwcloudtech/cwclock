@@ -35,6 +35,11 @@ const (
 	codeAIRole          = "errors.aiInvalidRole"
 	codeAIEmptyMessage  = "errors.aiEmptyMessage"
 	codeAIShareTarget   = "errors.aiShareTarget"
+	// litellm-oidc-pkjwt: unusable credentials (the message says what was
+	// expected), a missing token URL or model.
+	codeAIOIDCCredentials = "errors.aiInvalidOidcCredentials"
+	codeAITokenURL        = "errors.aiInvalidTokenUrl"
+	codeAIModelRequired   = "errors.aiModelRequired"
 )
 
 // AIHandler serves the AI assistant (ai-instruct-132): a user's connections
@@ -119,12 +124,24 @@ type aiConnectionPayload struct {
 	Model     string `json:"model"`
 	MaxTokens int    `json:"maxTokens"`
 	Token     string `json:"token"`
+	// litellm-oidc-pkjwt only. Credentials (a credentials JSON, or a PKCS#12
+	// bundle in base64, or a PEM private key; auto-detected) and P12Password
+	// are write-only: blank on update keeps the stored value.
+	Standard    string `json:"standard,omitempty"`
+	TokenURL    string `json:"tokenUrl,omitempty"`
+	Credentials string `json:"credentials,omitempty"`
+	ClientID    string `json:"clientId,omitempty"`
+	KeyID       string `json:"keyId,omitempty"`
+	P12Password string `json:"p12Password,omitempty"`
+	Scopes      string `json:"scopes,omitempty"`
 }
 
 // normalize fills in what the user left blank and refuses what cannot work. The URL
 // and the model come from the provider catalogue when left alone; both stay
 // editable because pointing a connection at a local gateway is why the fields exist.
-func (h *AIHandler) normalize(w http.ResponseWriter, r *http.Request, p aiConnectionPayload) (models.AIConnection, bool) {
+// stored is the connection being updated (nil on create): the OIDC secrets left
+// blank are validated against it.
+func (h *AIHandler) normalize(w http.ResponseWriter, r *http.Request, p aiConnectionPayload, stored *models.AIConnection) (models.AIConnection, bool) {
 	provider, err := h.connections.FindProvider(r.Context(), strings.ToLower(strings.TrimSpace(p.Provider)))
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -157,11 +174,71 @@ func (h *AIHandler) normalize(w http.ResponseWriter, r *http.Request, p aiConnec
 		maxTokens = models.MaxMaxTokens
 	}
 
-	return models.AIConnection{
+	connection := models.AIConnection{
 		Name: strings.TrimSpace(p.Name), Provider: provider.Name,
 		BaseURL: baseURL, Model: model, MaxTokens: maxTokens,
 		Token: strings.TrimSpace(p.Token),
-	}, true
+	}
+	if provider.Format == models.AIFormatLiteLLMOIDC {
+		return h.normalizeOIDC(w, p, stored, connection)
+	}
+	return connection, true
+}
+
+// normalizeOIDC fills and checks the litellm-oidc-pkjwt settings: a standard
+// (openai by default), a token URL, a model, and credentials that decode into a
+// usable key with a client ID and a key ID. A client that does not know these
+// fields (no tokenUrl sent on an update) keeps the stored ones.
+func (h *AIHandler) normalizeOIDC(w http.ResponseWriter, p aiConnectionPayload, stored *models.AIConnection,
+	connection models.AIConnection) (models.AIConnection, bool) {
+	oidc := models.AIConnectionOIDC{
+		Standard: strings.ToLower(strings.TrimSpace(p.Standard)),
+		TokenURL: strings.TrimSpace(p.TokenURL),
+		ClientID: strings.TrimSpace(p.ClientID),
+		KeyID:    strings.TrimSpace(p.KeyID),
+		Scopes:   strings.TrimSpace(p.Scopes),
+	}
+	if oidc.TokenURL == "" && stored != nil && stored.OIDC != nil {
+		oidc = *stored.OIDC
+	}
+	if oidc.Standard != models.AIStandardAnthropic {
+		oidc.Standard = models.AIStandardOpenAI
+	}
+	if !strings.HasPrefix(oidc.TokenURL, "https://") && !strings.HasPrefix(oidc.TokenURL, "http://") {
+		writeError(w, http.StatusBadRequest, "The token URL must be an http or https URL", codeAITokenURL)
+		return models.AIConnection{}, false
+	}
+	if connection.Model == "" {
+		writeError(w, http.StatusBadRequest, "A model is required", codeAIModelRequired)
+		return models.AIConnection{}, false
+	}
+
+	connection.Credentials = strings.TrimSpace(p.Credentials)
+	connection.P12Password = p.P12Password
+	credentials, password := connection.Credentials, connection.P12Password
+	if stored != nil {
+		if credentials == "" {
+			credentials = stored.Credentials
+		}
+		if password == "" {
+			password = stored.P12Password
+		}
+	}
+	if strings.TrimSpace(credentials) == "" {
+		writeError(w, http.StatusBadRequest, "Credentials are required", codeAIOIDCCredentials)
+		return models.AIConnection{}, false
+	}
+	kind, err := ai.ValidateOIDC(ai.OIDCSettings{
+		TokenURL: oidc.TokenURL, Credentials: credentials, ClientID: oidc.ClientID,
+		KeyID: oidc.KeyID, Password: password, Scopes: oidc.Scopes,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "ai: "), codeAIOIDCCredentials)
+		return models.AIConnection{}, false
+	}
+	oidc.CredentialsKind = kind
+	connection.OIDC = &oidc
+	return connection, true
 }
 
 // List is every connection the caller may spend, their own first, without tokens —
@@ -202,11 +279,11 @@ func (h *AIHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !decodeAIBody(w, r, &p) {
 		return
 	}
-	connection, ok := h.normalize(w, r, p)
+	connection, ok := h.normalize(w, r, p, nil)
 	if !ok {
 		return
 	}
-	if strings.TrimSpace(connection.Token) == "" {
+	if !connection.IsOIDC() && strings.TrimSpace(connection.Token) == "" {
 		writeError(w, http.StatusBadRequest, "A key is required", codeAIKeyRequired)
 		return
 	}
@@ -216,7 +293,7 @@ func (h *AIHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	created.Token = ""
+	created.ClearSecrets()
 	writeJSON(w, http.StatusCreated, created)
 }
 
@@ -230,7 +307,7 @@ func (h *AIHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if !decodeAIBody(w, r, &p) {
 		return
 	}
-	connection, ok := h.normalize(w, r, p)
+	connection, ok := h.normalize(w, r, p, &owned)
 	if !ok {
 		return
 	}
@@ -239,7 +316,7 @@ func (h *AIHandler) Update(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	updated.Token = ""
+	updated.ClearSecrets()
 	writeJSON(w, http.StatusOK, updated)
 }
 

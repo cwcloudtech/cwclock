@@ -116,6 +116,49 @@ func GetCwcloudAPIKey() string {
 	return GetConfigValue("cwcloud_api_key", utils.EMPTY)
 }
 
+// litellm-oidc-pkjwt is an AI gateway (typically LiteLLM) behind an OIDC
+// authorization server: a Bearer access token obtained with the client
+// credentials grant and a private_key_jwt assertion. standard is openai or
+// anthropic (the API flavour the gateway is asked in); credentials_b64 is ONE
+// value, auto-detected: a PKCS#12 (.p12) bundle in base64, or a credentials
+// JSON (raw or base64). Client ID, key ID and P12 password may come from that
+// JSON instead; scopes (spaces or commas) are omitted when empty.
+func GetLiteLLMOIDCStandard() string {
+	return GetConfigValue("litellm_oidc_pkjwt_standard", "openai")
+}
+
+func GetLiteLLMOIDCBaseURL() string {
+	return GetConfigValue("litellm_oidc_pkjwt_base_url", utils.EMPTY)
+}
+
+func GetLiteLLMOIDCTokenURL() string {
+	return GetConfigValue("litellm_oidc_pkjwt_token_url", utils.EMPTY)
+}
+
+func GetLiteLLMOIDCCredentialsB64() string {
+	return GetConfigValue("litellm_oidc_pkjwt_credentials_b64", utils.EMPTY)
+}
+
+func GetLiteLLMOIDCClientID() string {
+	return GetConfigValue("litellm_oidc_pkjwt_client_id", utils.EMPTY)
+}
+
+func GetLiteLLMOIDCKeyID() string {
+	return GetConfigValue("litellm_oidc_pkjwt_key_id", utils.EMPTY)
+}
+
+func GetLiteLLMOIDCP12Password() string {
+	return GetConfigValue("litellm_oidc_pkjwt_p12_password", utils.EMPTY)
+}
+
+func GetLiteLLMOIDCScopes() string {
+	return GetConfigValue("litellm_oidc_pkjwt_scopes", utils.EMPTY)
+}
+
+func GetLiteLLMOIDCModel() string {
+	return GetConfigValue("litellm_oidc_pkjwt_model", utils.EMPTY)
+}
+
 func GetDefaultAiProvider() string {
 	return GetConfigValue("default_ai_provider", "openai")
 }
