@@ -38,7 +38,7 @@ func TestMCPInitialize(t *testing.T) {
 	h.MCP(rec, httptest.NewRequest(http.MethodPost, "/v1/ai/mcp/", strings.NewReader(body)))
 	var resp struct {
 		Result struct {
-			ProtocolVersion string `json:"protocolVersion"`
+			ProtocolVersion string                         `json:"protocolVersion"`
 			ServerInfo      struct{ Name, Version string } `json:"serverInfo"`
 		} `json:"result"`
 	}
