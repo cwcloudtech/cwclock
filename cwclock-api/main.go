@@ -137,7 +137,7 @@ func main() {
 	oidcProviders := oidc.BuildProviders(cfg)
 	oidcHandler := handlers.NewOIDCHandler(oidcProviders, userStore, webauthnCredStore, auditStore, cfg.JWTSecret, cfg.APIBaseURL, cfg.UIBaseURL, cfg.OIDCKeycloakGroups, cfg.ActivationMode).
 		WithConn(sessionStore, enricher, discord)
-	contactHandler := handlers.NewContactHandler(contact.New(cfg.CWCloudAPIURL, cfg.CWCloudContactFormID))
+	contactHandler := handlers.NewContactHandler(contact.New(cfg.CWCloudAPIURL, cfg.CWCloudContactFormID)).WithNotifier(discord)
 
 	exportReportGenerator := handlers.NewExportReportGenerator(reportHandler, invoiceStore)
 	exportDelivery := handlers.NewExportDeliveryService(mailer, orgStore, mailCounterStore, cfg.MailLimit)
