@@ -59,6 +59,18 @@ type Config struct {
 	// AIDownloadSweep is how often the background purge job runs (deleting files
 	// past their TTL); logged, not notified.
 	AIDownloadSweep time.Duration
+	// AIDownloadStorage is where the generated files go: "disk" (default,
+	// AIDownloadDir) or "s3" (the AIDownloadS3* bucket, so that every replica
+	// serves a link another one created). s3 is only used when the bucket and the
+	// keys are set; otherwise the API warns once and keeps the disk.
+	AIDownloadStorage     string
+	AIDownloadS3Endpoint  string // empty = AWS for the region
+	AIDownloadS3Region    string
+	AIDownloadS3Bucket    string
+	AIDownloadS3AccessKey string
+	AIDownloadS3SecretKey string
+	AIDownloadS3Prefix    string
+	AIDownloadS3PathStyle bool
 	// AIToolKeyTTL is the lifetime of the short-lived ai-agent-* API key the
 	// assistant mints per prompt for its cwclock_api tool (deleted as soon as the
 	// answer is settled; the TTL only bounds a key whose deletion failed).
@@ -199,6 +211,14 @@ func Load() Config {
 		AIDownloadTTL:            aiDownloadTTL,
 		AIDownloadMaxBytes:       aiDownloadMaxBytes,
 		AIDownloadSweep:          aiDownloadSweep,
+		AIDownloadStorage:        strings.ToLower(strings.TrimSpace(utils.GetEnv("CWCLOCK_AI_DOWNLOAD_STORAGE", "disk"))),
+		AIDownloadS3Endpoint:     strings.TrimSpace(utils.GetEnv("CWCLOCK_AI_DOWNLOAD_S3_ENDPOINT", "")),
+		AIDownloadS3Region:       strings.TrimSpace(utils.GetEnv("CWCLOCK_AI_DOWNLOAD_S3_REGION", "us-east-1")),
+		AIDownloadS3Bucket:       strings.TrimSpace(utils.GetEnv("CWCLOCK_AI_DOWNLOAD_S3_BUCKET", "")),
+		AIDownloadS3AccessKey:    strings.TrimSpace(utils.GetEnv("CWCLOCK_AI_DOWNLOAD_S3_ACCESS_KEY", "")),
+		AIDownloadS3SecretKey:    strings.TrimSpace(utils.GetEnv("CWCLOCK_AI_DOWNLOAD_S3_SECRET_KEY", "")),
+		AIDownloadS3Prefix:       utils.GetEnv("CWCLOCK_AI_DOWNLOAD_S3_PREFIX", "cwclock/ai-downloads/"),
+		AIDownloadS3PathStyle:    strings.EqualFold(strings.TrimSpace(utils.GetEnv("CWCLOCK_AI_DOWNLOAD_S3_PATH_STYLE", "false")), "true"),
 		AIToolKeyTTL:             time.Duration(aiToolKeyTTLHours * float64(time.Hour)),
 	}
 }

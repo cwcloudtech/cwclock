@@ -158,6 +158,19 @@ func main() {
 	// download store (served from the public API URL, swept on a TTL) so the agent
 	// can hand the user a clickable link.
 	aiDownloadStore := aidownload.New(cfg.AIDownloadDir, cfg.AIDownloadTTL, cfg.AIDownloadSweep, cfg.AIDownloadMaxBytes, cfg.APIBaseURL, tel.Logger)
+	if cfg.AIDownloadStorage == "s3" {
+		bucket := &aidownload.S3{
+			Endpoint: cfg.AIDownloadS3Endpoint, Region: cfg.AIDownloadS3Region, Bucket: cfg.AIDownloadS3Bucket,
+			AccessKey: cfg.AIDownloadS3AccessKey, SecretKey: cfg.AIDownloadS3SecretKey,
+			Prefix: cfg.AIDownloadS3Prefix, PathStyle: cfg.AIDownloadS3PathStyle,
+		}
+		if bucket.Configured() {
+			aiDownloadStore.Remote = func(context.Context) aidownload.Remote { return bucket }
+			tel.Logger.Info("ai downloads stored in S3", "bucket", cfg.AIDownloadS3Bucket, "prefix", cfg.AIDownloadS3Prefix)
+		} else {
+			tel.Logger.Warn("CWCLOCK_AI_DOWNLOAD_STORAGE=s3 but CWCLOCK_AI_DOWNLOAD_S3_BUCKET/_ACCESS_KEY/_SECRET_KEY are not all set: ai downloads stay on disk")
+		}
+	}
 	go aiDownloadStore.StartSweeper(ctx)
 	aiHandler := handlers.NewAIHandler(aiStore, userStore, orgStore, fmt.Sprintf("http://127.0.0.1:%s", cfg.Port), aiDownloadStore, auditStore).WithNotifier(discord).
 		WithToolKeys(apiKeyStore, cfg.AIToolKeyTTL).WithVersion(cfg.Version)
