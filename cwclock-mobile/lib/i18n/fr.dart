@@ -66,6 +66,7 @@ const Map<String, dynamic> fr = {
     'deleteRecordTitle': "Supprimer l'entrée de temps",
     'deleteRecordBody': 'Supprimer "{{text}}" ? Cette action est irréversible.',
     'runningSince': 'En cours depuis {{time}}',
+    'resumeTimer': 'Relancer le chronomètre sur cette tâche (aujourd\'hui)',
   },
   'reports': {
     'title': 'Rapports',

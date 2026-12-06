@@ -134,6 +134,50 @@ class _TimeTrackerScreenState extends ConsumerState<TimeTrackerScreen> {
     }
   }
 
+  /// The "play" button on a past row: restart the chrono today on that task's
+  /// label + project. If a timer is already running we close its segment first
+  /// (same as pressing Stop, so no in-progress time is lost), then start fresh.
+  Future<void> _handleResume(TimeEntry item) async {
+    final orgId = ref.read(sessionProvider).orgId;
+    if (orgId == null) return;
+    final projects = ref.read(projectsProvider).items;
+    final project = projects.where((p) => p.id == item.projectId).firstOrNull;
+    if (project == null) return;
+    final locale = ref.read(localeProvider);
+    final t = translateWith(locale);
+
+    try {
+      final current = ref.read(runningTimerProvider);
+      if (current != null) {
+        final started = DateTime.parse(current.startedAt);
+        await ref.read(timeEntriesProvider.notifier).createTimeEntry(orgId, {
+          'text': current.text,
+          'day': toDayString(started),
+          'start': toHMS(started),
+          'end': toHMS(DateTime.now()),
+          'allDay': false,
+          'half': false,
+          'clientId': current.clientId,
+          'projectId': current.projectId,
+        });
+        await ref.read(runningTimerProvider.notifier).clear();
+      }
+      await ref.read(runningTimerProvider.notifier).start(
+            projectId: project.id,
+            clientId: project.clientId,
+            text: item.text,
+          );
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(0,
+            duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t('common.retry'))));
+      }
+    }
+  }
+
   void _handleDelete(TimeEntry item) {
     final locale = ref.read(localeProvider);
     final t = translateWith(locale);
@@ -309,6 +353,11 @@ class _TimeTrackerScreenState extends ConsumerState<TimeTrackerScreen> {
                                         onPressed: () => _handleDelete(item),
                                         icon: Icon(Icons.delete_outline, color: AppColors.of(context).danger),
                                         tooltip: t('common.delete'),
+                                      ),
+                                      IconButton(
+                                        onPressed: () => _handleResume(item),
+                                        icon: Icon(Icons.play_circle_outline, color: AppColors.of(context).primary),
+                                        tooltip: t('timeTracker.resumeTimer'),
                                       ),
                                       IconButton(
                                         onPressed: () => context.push('/edit-record', extra: item),
