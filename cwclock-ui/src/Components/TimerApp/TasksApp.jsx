@@ -13,6 +13,7 @@ import { getTasksApi } from "../../Redux/Tasks/Task.actions";
 import { listOrgsApi, listMembersApi } from "../../Redux/Organizations/Org.actions";
 import { listClientsApi } from "../../Redux/Clients/Client.actions";
 import { listProjectsApi } from "../../Redux/Projects/Project.actions";
+import { listTaskTypesApi } from "../../Redux/TaskTypes/TaskType.actions";
 import { formatHMS } from "../Reports/reportFormat";
 import { isAdminOrOwner as computeIsAdminOrOwner } from "../common/permissions";
 import { useI18n } from "../../i18n/I18nContext";
@@ -58,6 +59,7 @@ const TasksApp = () => {
       dispatch(getTasksApi(currentOrgId, user.token));
       dispatch(listClientsApi(currentOrgId, user.token));
       dispatch(listProjectsApi(currentOrgId, user.token));
+      dispatch(listTaskTypesApi(currentOrgId, user.token));
       dispatch(listMembersApi(currentOrgId, user.token));
     }
   }, [user.token, currentOrgId, dispatch]);

@@ -68,6 +68,11 @@ const (
 	AuditProjectCreated = "project.created"
 	AuditProjectUpdated = "project.updated"
 	AuditProjectDeleted = "project.deleted"
+	// Task types - reusable label templates attached to a project. They own no
+	// time, so this is configuration rather than data, tracked like projects.
+	AuditTaskCreated = "task.created"
+	AuditTaskUpdated = "task.updated"
+	AuditTaskDeleted = "task.deleted"
 	// Time records - the hours themselves. Every one of these entries names
 	// the member whose time it is as well as the account that acted: the two
 	// differ whenever an admin edits or reassigns someone else's day, which
@@ -113,6 +118,7 @@ const (
 	AuditSubjectOrganization = "organization"
 	AuditSubjectClient       = "client"
 	AuditSubjectProject      = "project"
+	AuditSubjectTask         = "task"
 	AuditSubjectRecord       = "record"
 	AuditSubjectApiKey       = "apiKey"
 	AuditSubjectCredential   = "credential"
@@ -173,6 +179,9 @@ var AuditActions = []string{
 	AuditProjectCreated,
 	AuditProjectUpdated,
 	AuditProjectDeleted,
+	AuditTaskCreated,
+	AuditTaskUpdated,
+	AuditTaskDeleted,
 	AuditRecordCreated,
 	AuditRecordUpdated,
 	AuditRecordDeleted,
@@ -193,6 +202,7 @@ var AuditSubjectTypes = []string{
 	AuditSubjectOrganization,
 	AuditSubjectClient,
 	AuditSubjectProject,
+	AuditSubjectTask,
 	AuditSubjectRecord,
 	AuditSubjectApiKey,
 	AuditSubjectCredential,

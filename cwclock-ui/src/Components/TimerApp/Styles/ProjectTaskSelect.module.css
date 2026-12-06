@@ -1,0 +1,114 @@
+.projectRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--cw-text-muted);
+  cursor: pointer;
+  padding: 4px;
+  flex-shrink: 0;
+  border-radius: var(--cw-radius-sm);
+}
+
+.chevron:hover {
+  background-color: var(--cw-bg-alt);
+}
+
+.projectName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: var(--cw-radius-sm);
+  font-size: 0.9rem;
+  cursor: pointer;
+  color: inherit;
+}
+
+.projectName:hover {
+  background-color: var(--cw-bg-alt);
+}
+
+.active {
+  font-weight: 700;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks {
+  display: flex;
+  flex-direction: column;
+  padding-left: 26px;
+}
+
+.taskRow {
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 5px 8px;
+  border-radius: var(--cw-radius-sm);
+  font-size: 0.85rem;
+  cursor: pointer;
+  color: var(--cw-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taskRow:hover {
+  background-color: var(--cw-bg-alt);
+}
+
+.noTasks {
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  color: var(--cw-text-muted);
+}
+
+.addRow,
+.addProject {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 5px 8px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  color: var(--cw-primary-600);
+}
+
+.addRow:hover,
+.addProject:hover {
+  color: var(--cw-primary-700);
+}
+
+.addProject {
+  border-top: 1px solid var(--cw-border);
+  padding-top: 8px;
+  margin-top: 2px;
+}

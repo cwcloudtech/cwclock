@@ -100,6 +100,10 @@ func EndpointDocs() map[string]openapi.EndpointDoc {
 		"POST /v1/organizations/{orgId}/clients/{clientId}/projects/": body(projectPayload{}),
 		"PUT /v1/organizations/{orgId}/projects/{projectId}":          body(projectPayload{}),
 
+		// --- task types ("tasks" in the UI) ---
+		"POST /v1/organizations/{orgId}/projects/{projectId}/tasks": body(taskPayload{}),
+		"PUT /v1/organizations/{orgId}/tasks/{taskId}":              body(taskPayload{}),
+
 		// --- time entries ---
 		"POST /v1/organizations/{orgId}/time-entries/":     body(timeEntryPayload{}),
 		"PUT /v1/organizations/{orgId}/time-entries/{id}":  body(timeEntryPayload{}),
@@ -131,6 +135,7 @@ func EndpointDocs() map[string]openapi.EndpointDoc {
 		"GET /v1/admin/holidays/":      q(p("country")),
 		"GET /v1/organizations/{orgId}/clients/{clientId}/working-days": q(openapi.Param{Name: "from", Required: true}, openapi.Param{Name: "to", Required: true}, p("projectId")),
 		"GET /v1/organizations/{orgId}/projects/":                       q(p("clientId")),
+		"GET /v1/organizations/{orgId}/tasks/":                          q(p("projectId")),
 		"GET /v1/organizations/{orgId}/time-entries/":                   q(ints("page"), ints("pageSize")),
 		"GET /v1/organizations/{orgId}/time-entries/range":              q(openapi.Param{Name: "start", Required: true}, openapi.Param{Name: "end", Required: true}),
 		"GET /v1/organizations/{orgId}/invoices/":                       q(p("clientId"), p("start"), p("end")),

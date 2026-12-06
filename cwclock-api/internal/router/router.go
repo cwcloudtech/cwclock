@@ -19,6 +19,7 @@ func New(
 	orgHandler *handlers.OrganizationHandler,
 	clientHandler *handlers.ClientHandler,
 	projectHandler *handlers.ProjectHandler,
+	taskHandler *handlers.TaskHandler,
 	timeEntryHandler *handlers.TimeEntryHandler,
 	reportHandler *handlers.ReportHandler,
 	adminHandler *handlers.AdminHandler,
@@ -355,6 +356,17 @@ func New(
 					r.Get("/", projectHandler.List)
 					r.With(middleware.RequireRole(models.RoleAdmin)).Put("/{projectId}", projectHandler.Update)
 					r.With(middleware.RequireRole(models.RoleAdmin)).Delete("/{projectId}", projectHandler.Delete)
+					// A task type (label template) is created under its project.
+					r.With(middleware.RequireRole(models.RoleAdmin)).Post("/{projectId}/tasks", taskHandler.Create)
+				})
+
+				// Task types ("tasks" in the UI): everyone who logs time reads them
+				// to pre-fill a record's label; only admins/owners manage them,
+				// matching projects.
+				r.Route("/tasks", func(r chi.Router) {
+					r.Get("/", taskHandler.List)
+					r.With(middleware.RequireRole(models.RoleAdmin)).Put("/{taskId}", taskHandler.Update)
+					r.With(middleware.RequireRole(models.RoleAdmin)).Delete("/{taskId}", taskHandler.Delete)
 				})
 
 				r.Route("/time-entries", func(r chi.Router) {

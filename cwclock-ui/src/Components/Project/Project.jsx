@@ -2,20 +2,25 @@ import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import { FaRegEdit } from "react-icons/fa";
+import { FiPlus } from "react-icons/fi";
 import { MdDeleteForever } from "react-icons/md";
 import styles from "./Styles/Project.module.css";
 import { listClientsApi } from "../../Redux/Clients/Client.actions";
 import { listProjectsApi, createProjectApi, deleteProjectApi } from "../../Redux/Projects/Project.actions";
+import { listTaskTypesApi, deleteTaskTypeApi } from "../../Redux/TaskTypes/TaskType.actions";
 import { listMembersApi } from "../../Redux/Organizations/Org.actions";
 import ConfigForm from "../common/ConfigForm";
 import CollapsiblePanel from "../common/CollapsiblePanel";
 import MultiSelect from "../common/MultiSelect";
+import Button from "../common/Button";
 import Tooltip from "../common/Tooltip";
 import ConfirmModal from "../common/ConfirmModal";
 import EmptyState from "../common/EmptyState";
 import NeedOrganizationEmptyState from "../common/NeedOrganizationEmptyState";
 import CopyIdButton from "../common/CopyIdButton";
 import EditProjectModal from "./EditProjectModal";
+import TaskTypeModal from "../common/TaskTypeModal";
+import projectLabel from "../common/projectLabel";
 import { isAdminOrOwner as computeIsAdminOrOwner } from "../common/permissions";
 import { useI18n } from "../../i18n/I18nContext";
 
@@ -28,12 +33,16 @@ const Project = () => {
   const { currentOrgId } = useSelector((state) => state.organizations);
   const { clients } = useSelector((state) => state.clients);
   const { projects } = useSelector((state) => state.projects);
+  const { taskTypes } = useSelector((state) => state.taskTypes);
   const { members } = useSelector((state) => state.organizations);
   const [fields, setFields] = useState(initialFields);
   const [editingProject, setEditingProject] = useState(null);
   const [deletingProject, setDeletingProject] = useState(null);
   const [clientFilter, setClientFilter] = useState([]);
   const [search, setSearch] = useState("");
+  const [taskModal, setTaskModal] = useState({ show: false, target: null });
+  const [deletingTask, setDeletingTask] = useState(null);
+  const [taskProjectFilter, setTaskProjectFilter] = useState([]);
 
   const isAdminOrOwner = computeIsAdminOrOwner(user, members);
 
@@ -41,6 +50,7 @@ const Project = () => {
     if (currentOrgId) {
       dispatch(listClientsApi(currentOrgId, user.token));
       dispatch(listProjectsApi(currentOrgId, user.token));
+      dispatch(listTaskTypesApi(currentOrgId, user.token));
       dispatch(listMembersApi(currentOrgId, user.token));
     }
   }, [dispatch, currentOrgId, user.token]);
@@ -83,6 +93,22 @@ const Project = () => {
     setDeletingProject(null);
     await dispatch(deleteProjectApi(currentOrgId, projectId, user.token));
   };
+
+  const handleDeleteTask = async () => {
+    const taskId = deletingTask.id;
+    setDeletingTask(null);
+    await dispatch(deleteTaskTypeApi(currentOrgId, taskId, user.token));
+  };
+
+  const projectById = (id) => projects.find((p) => p.id === id);
+
+  const visibleTasks = [...taskTypes]
+    .filter((tk) => taskProjectFilter.length === 0 || taskProjectFilter.includes(tk.projectId))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const taskProjectFilterOptions = [...projects]
+    .map((p) => ({ value: p.id, label: projectLabel(p, clients) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 
   const clientFilterOptions = [...clients]
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -186,6 +212,109 @@ const Project = () => {
           );
         })}
       </ul>
+
+      {isAdminOrOwner && (
+        <section className={styles.tasksSection}>
+          <div className={styles.tasksHeader}>
+            <div>
+              <h2 className="cw-subtitle">{t("projects.tasksHeading")}</h2>
+              <p className={styles.tasksSubtitle}>{t("projects.tasksSubtitle")}</p>
+            </div>
+            <Button
+              disabled={projects.length === 0}
+              onClick={() => setTaskModal({ show: true, target: null })}
+              title={t("projects.addTaskButton")}
+            >
+              <FiPlus style={{ marginRight: 6, verticalAlign: "-2px" }} />
+              {t("projects.addTaskButton")}
+            </Button>
+          </div>
+
+          {taskTypes.length > 0 && projects.length > 1 && (
+            <div className={styles.filters}>
+              <MultiSelect
+                label={t("timeTracker.project")}
+                options={taskProjectFilterOptions}
+                selected={taskProjectFilter}
+                onChange={setTaskProjectFilter}
+              />
+            </div>
+          )}
+
+          {visibleTasks.length === 0 ? (
+            <p className={styles.tasksEmpty}>{t("projects.tasksEmpty")}</p>
+          ) : (
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>{t("projects.taskNameColumn")}</th>
+                    <th>{t("projects.projectColumn")}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleTasks.map((task) => {
+                    const project = projectById(task.projectId);
+                    return (
+                      <tr key={task.id}>
+                        <td>{task.name}</td>
+                        <td>
+                          <span className={styles.taskProjectCell}>
+                            {project && (
+                              <span className={styles.swatch} style={{ backgroundColor: project.color }} />
+                            )}
+                            {project ? projectLabel(project, clients) : ""}
+                          </span>
+                        </td>
+                        <td>
+                          <div className={styles.tableActions}>
+                            <Tooltip label={t("common.edit")}>
+                              <button
+                                type="button"
+                                className={styles.iconBtn}
+                                onClick={() => setTaskModal({ show: true, target: task })}
+                              >
+                                <FaRegEdit style={{ fontSize: "18px" }} />
+                              </button>
+                            </Tooltip>
+                            <Tooltip label={t("common.delete")}>
+                              <button
+                                type="button"
+                                className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                                onClick={() => setDeletingTask(task)}
+                              >
+                                <MdDeleteForever style={{ fontSize: "20px" }} />
+                              </button>
+                            </Tooltip>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      <TaskTypeModal
+        show={taskModal.show}
+        onClose={() => setTaskModal({ show: false, target: null })}
+        targetTask={taskModal.target}
+        orgId={currentOrgId}
+        token={user.token}
+      />
+
+      <ConfirmModal
+        show={!!deletingTask}
+        title={t("projects.deleteTaskTitle")}
+        body={deletingTask ? t("projects.deleteTaskBody", { name: deletingTask.name }) : ""}
+        confirmLabel={t("common.delete")}
+        onConfirm={handleDeleteTask}
+        onCancel={() => setDeletingTask(null)}
+      />
 
       <EditProjectModal
         show={!!editingProject}

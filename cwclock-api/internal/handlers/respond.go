@@ -61,6 +61,7 @@ const (
 	CodeCantRemoveOwner             = "errors.cantRemoveOwner"
 	CodeMustOwnTargetOrg            = "errors.mustOwnTargetOrg"
 	CodeInvalidClientForOrg         = "errors.invalidClientForOrg"
+	CodeInvalidProjectForOrg        = "errors.invalidProjectForOrg"
 	CodeInvalidCountry              = "errors.invalidCountry"
 	CodeInvalidExternalConnection   = "errors.invalidExternalConnection"
 	CodeDuplicateExternalConnection = "errors.duplicateExternalConnection"

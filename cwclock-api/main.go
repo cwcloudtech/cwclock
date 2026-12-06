@@ -64,6 +64,7 @@ func main() {
 	orgStore := store.NewOrgStore(pool, countryStore)
 	clientStore := store.NewClientStore(pool)
 	projectStore := store.NewProjectStore(pool)
+	taskStore := store.NewTaskStore(pool)
 	timeEntryStore := store.NewTimeEntryStore(pool)
 	holidayStore := store.NewHolidayStore(pool)
 	apiKeyStore := store.NewApiKeyStore(pool)
@@ -122,6 +123,7 @@ func main() {
 	orgHandler := handlers.NewOrganizationHandler(orgStore, userStore, countryStore, currencyStore, auditStore, cfg.MaxImageSize).WithNotifier(discord)
 	clientHandler := handlers.NewClientHandler(clientStore, orgStore, countryStore, auditStore).WithNotifier(discord)
 	projectHandler := handlers.NewProjectHandler(projectStore, clientStore, auditStore).WithNotifier(discord)
+	taskHandler := handlers.NewTaskHandler(taskStore, projectStore, auditStore).WithNotifier(discord)
 	timeEntryHandler := handlers.NewTimeEntryHandler(timeEntryStore, auditStore).WithNotifier(discord)
 	adminHandler := handlers.NewAdminHandler(userStore, webauthnCredStore, auditStore, cfg.MaxImageSize)
 	mfaHandler := handlers.NewMFAHandler(userStore, webauthnCredStore, auditStore, cfg.JWTSecret, cfg.ActivationMode, waInstance, mfaIssuer).
@@ -197,7 +199,7 @@ func main() {
 	auditStore.SetObserver(met.RecordAudit)
 
 	r := router.New(
-		userHandler, orgHandler, clientHandler, projectHandler, timeEntryHandler, reportHandler, adminHandler, mfaHandler, importHandler, apiKeyHandler, configHandler, invoiceHandler,
+		userHandler, orgHandler, clientHandler, projectHandler, taskHandler, timeEntryHandler, reportHandler, adminHandler, mfaHandler, importHandler, apiKeyHandler, configHandler, invoiceHandler,
 		currencyHandler, countryHandler, fieldHandler, oidcHandler, contactHandler, exportJobHandler, calendarFeedHandler, aiHandler, aiDownloadHandler,
 		holidayHandler, workingDayHandler,
 		orgStore, userStore, apiKeyStore, cfg.JWTSecret, cfg.ActivationMode, cfg.CorsEnabled, cfg.CorsAllowedOrigins, cfg.Version, cfg.ManifestPath,

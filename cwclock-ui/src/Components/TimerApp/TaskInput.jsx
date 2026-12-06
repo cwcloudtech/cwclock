@@ -6,8 +6,9 @@ import useTimer from "./useTimer";
 import useDateHook from "./useDateHook";
 import { postTasksApi, startTask, clearResume } from "../../Redux/Tasks/Task.actions";
 import useTime from "./useTime";
-import projectLabel from "../common/projectLabel";
-import AutocompleteSelect from "../common/AutocompleteSelect";
+import ProjectTaskSelect from "./ProjectTaskSelect";
+import CreateProjectModal from "../common/CreateProjectModal";
+import TaskTypeModal from "../common/TaskTypeModal";
 import Tooltip from "../common/Tooltip";
 import padTimeString from "../common/padTimeString";
 import FillWorkingDaysModal from "./FillWorkingDaysModal";
@@ -22,12 +23,15 @@ const TaskInput = ({ isAdminOrOwner, onImportClick }) => {
   const [projectId, setProjectId] = useState("");
   const [allDayDate, setAllDayDate] = useState("");
   const [showFill, setShowFill] = useState(false);
+  const [showCreateProject, setShowCreateProject] = useState(false);
+  const [taskModal, setTaskModal] = useState({ show: false, presetProjectId: "" });
   const allDayInputRef = useRef(null);
   const { start, resumeRequest } = useSelector((state) => state.tasks);
   const { user } = useSelector((state) => state.auth);
   const { currentOrgId } = useSelector((state) => state.organizations);
   const { projects } = useSelector((state) => state.projects);
   const { clients } = useSelector((state) => state.clients);
+  const { taskTypes } = useSelector((state) => state.taskTypes);
   const dispatch = useDispatch();
 
   // handleAllDayDate creates an all-day time entry on the picked day for the
@@ -137,13 +141,23 @@ const TaskInput = ({ isAdminOrOwner, onImportClick }) => {
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <AutocompleteSelect
+        <ProjectTaskSelect
           className={styles.Projects}
           label={t("timeTracker.project")}
           placeholder={t("timeTracker.project")}
-          options={projects.map((p) => ({ value: p.id, label: projectLabel(p, clients) }))}
+          projects={projects}
+          clients={clients}
+          taskTypes={taskTypes}
           value={projectId}
-          onChange={setProjectId}
+          onPickProject={setProjectId}
+          onPickTask={(pickedProjectId, taskName) => {
+            setProjectId(pickedProjectId);
+            setName(taskName);
+          }}
+          onAddProject={isAdminOrOwner ? () => setShowCreateProject(true) : undefined}
+          onAddTask={
+            isAdminOrOwner ? (project) => setTaskModal({ show: true, presetProjectId: project.id }) : undefined
+          }
           disabled={timerOn}
         />
         <div className={styles.Timer}>
@@ -209,6 +223,25 @@ const TaskInput = ({ isAdminOrOwner, onImportClick }) => {
         </div>
       </div>
       <FillWorkingDaysModal show={showFill} onClose={() => setShowFill(false)} />
+      <CreateProjectModal
+        show={showCreateProject}
+        onClose={() => setShowCreateProject(false)}
+        onCreated={(project) => project && setProjectId(project.id)}
+        orgId={currentOrgId}
+        token={user.token}
+      />
+      <TaskTypeModal
+        show={taskModal.show}
+        onClose={() => setTaskModal({ show: false, presetProjectId: "" })}
+        presetProjectId={taskModal.presetProjectId}
+        onSaved={(task) => {
+          if (!task) return;
+          setProjectId(task.projectId);
+          setName(task.name);
+        }}
+        orgId={currentOrgId}
+        token={user.token}
+      />
     </div>
   );
 };

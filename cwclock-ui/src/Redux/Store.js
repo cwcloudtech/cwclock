@@ -5,6 +5,7 @@ import { AuthReducer } from "./Auth/Auth.Reducer";
 import { OrgReducer } from "./Organizations/Org.reducer";
 import { ClientReducer } from "./Clients/Client.reducer";
 import { ProjectReducer } from "./Projects/Project.reducer";
+import { TaskTypeReducer } from "./TaskTypes/TaskType.reducer";
 import { AdminReducer } from "./Admin/Admin.reducer";
 import { ReportReducer } from "./Reports/Report.reducer";
 import { ApiKeyReducer } from "./ApiKeys/ApiKey.reducer";
@@ -20,6 +21,7 @@ const rootRuducer = combineReducers({
   organizations: OrgReducer,
   clients: ClientReducer,
   projects: ProjectReducer,
+  taskTypes: TaskTypeReducer,
   admin: AdminReducer,
   reports: ReportReducer,
   apiKeys: ApiKeyReducer,
