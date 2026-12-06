@@ -66,6 +66,9 @@ const Map<String, dynamic> en = {
     'deleteRecordBody': 'Delete "{{text}}"? This can\'t be undone.',
     'runningSince': 'Running since {{time}}',
     'resumeTimer': 'Restart the timer on this task (today)',
+    'task': 'Task',
+    'taskOptional': 'Task (optional)',
+    'noTask': 'No task',
   },
   'reports': {
     'title': 'Reports',

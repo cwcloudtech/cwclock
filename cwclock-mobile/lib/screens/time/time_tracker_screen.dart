@@ -6,11 +6,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../common/format.dart';
 import '../../common/project_label.dart';
+import '../../models/task_type.dart';
 import '../../models/time_entry.dart';
 import '../../providers/clients_provider.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/projects_provider.dart';
 import '../../providers/session_provider.dart';
+import '../../providers/task_types_provider.dart';
 import '../../providers/time_entries_provider.dart';
 import '../../theme.dart';
 import '../../widgets/app_button.dart';
@@ -32,6 +34,7 @@ class TimeTrackerScreen extends ConsumerStatefulWidget {
 class _TimeTrackerScreenState extends ConsumerState<TimeTrackerScreen> {
   final _scrollController = ScrollController();
   String _projectId = '';
+  String _taskId = '';
   String _text = '';
   int _elapsed = 0;
   bool _starting = false;
@@ -44,6 +47,7 @@ class _TimeTrackerScreenState extends ConsumerState<TimeTrackerScreen> {
     if (orgId != null) {
       Future.microtask(() {
         ref.read(projectsProvider.notifier).listProjects(orgId);
+        ref.read(taskTypesProvider.notifier).listTaskTypes(orgId);
         ref.read(clientsProvider.notifier).listClients(orgId);
         ref.read(timeEntriesProvider.notifier).listTimeEntries(orgId, 1);
         ref.read(runningTimerProvider.notifier).load();
@@ -126,6 +130,7 @@ class _TimeTrackerScreenState extends ConsumerState<TimeTrackerScreen> {
       setState(() {
         _text = '';
         _projectId = '';
+        _taskId = '';
       });
     } catch (e) {
       if (mounted) {
@@ -219,6 +224,7 @@ class _TimeTrackerScreenState extends ConsumerState<TimeTrackerScreen> {
     final clients = ref.watch(clientsProvider).items;
     final entriesState = ref.watch(timeEntriesProvider);
     final timer = ref.watch(runningTimerProvider);
+    final taskTypes = ref.watch(taskTypesProvider).items;
 
     ref.listen(runningTimerProvider, (previous, next) {
       if (next != null) _startTicking(DateTime.parse(next.startedAt));
@@ -227,6 +233,12 @@ class _TimeTrackerScreenState extends ConsumerState<TimeTrackerScreen> {
     final projectItems = [
       for (final p in projects) SelectItem(p.id, projectLabel(p, clients)),
     ];
+
+    // Task types available for the currently selected project; drives the
+    // optional second dropdown below the project picker.
+    final projectTaskTypes = _projectId.isEmpty
+        ? const <TaskType>[]
+        : taskTypes.where((tk) => tk.projectId == _projectId).toList();
 
     final groups = groupByDay(entriesState.items);
 
@@ -264,10 +276,32 @@ class _TimeTrackerScreenState extends ConsumerState<TimeTrackerScreen> {
                       AppSelectField(
                         label: t('timeTracker.project'),
                         value: _projectId,
-                        onChanged: (v) => setState(() => _projectId = v),
+                        onChanged: (v) => setState(() {
+                          // Switching project invalidates the chosen task and
+                          // its derived label; start fresh.
+                          _projectId = v;
+                          _taskId = '';
+                          _text = '';
+                        }),
                         items: projectItems,
                         placeholder: t('timeTracker.project'),
                       ),
+                      if (projectTaskTypes.isNotEmpty)
+                        AppSelectField(
+                          label: t('timeTracker.task'),
+                          value: _taskId,
+                          onChanged: (v) => setState(() {
+                            // Picking a task sets the record label to its name;
+                            // "No task" (empty) falls back to the project label.
+                            _taskId = v;
+                            _text = projectTaskTypes.where((tk) => tk.id == v).firstOrNull?.name ?? '';
+                          }),
+                          items: [
+                            SelectItem('', t('timeTracker.noTask')),
+                            for (final tk in projectTaskTypes) SelectItem(tk.id, tk.name),
+                          ],
+                          placeholder: t('timeTracker.taskOptional'),
+                        ),
                       AppFormField(
                         value: _text,
                         onChanged: (v) => setState(() => _text = v),
