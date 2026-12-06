@@ -56,8 +56,11 @@ const ProjectTaskSelect = ({
         const matchingTasks = q ? allTasks.filter((tk) => tk.name.toLowerCase().includes(q)) : allTasks;
         const visibleTasks = projMatch ? allTasks : matchingTasks;
         const show = projMatch || matchingTasks.length > 0;
-        // When searching, auto-expand so matches are visible without a click.
-        const isOpen = q ? visibleTasks.length > 0 : expanded.has(p.id);
+        // Auto-expand a project when a search surfaced one of its tasks, so the
+        // match is visible without a click. Otherwise honor the manual toggle —
+        // crucially also while searching, so a project matched by name (even one
+        // with no tasks yet) can still be unfolded to reach its "+ Task" row.
+        const isOpen = expanded.has(p.id) || (q !== "" && matchingTasks.length > 0);
         return { project: p, projLabel, visibleTasks, show, isOpen };
       })
       .filter((r) => r.show);
