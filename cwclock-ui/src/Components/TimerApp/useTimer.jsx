@@ -17,6 +17,16 @@ const handleTimer=()=>{
    }
    setTimerOn(true);
 }
+// startFresh (re)starts the chrono from 00:00:00 whatever its current state -
+// used by the "resume" play button on a past entry, which must start timing
+// regardless of whether a timer was already running.
+const startFresh=()=>{
+   clearInterval(timerRef.current);
+   setHrs(0);
+   setMin(0);
+   setSec(0);
+   setTimerOn(true);
+}
 useEffect(()=>{
     if(timerOn){
     timerRef.current=setInterval(() => {
@@ -36,7 +46,7 @@ useEffect(()=>{
 }
     return ()=>clearInterval(timerRef.current);
 })
-  return {sec,min,hrs,timerOn,handleTimer}
+  return {sec,min,hrs,timerOn,handleTimer,startFresh}
 }
 
 export default useTimer;

@@ -7,6 +7,7 @@ import {
   GetTasksAppendSUCCESS,
   PostTasksSUCCESS,
   start,
+  resume,
   UpdateTasksSUCCESS,
 } from "./Task.types";
 
@@ -25,6 +26,7 @@ const compareEntries = (a, b) => {
 const initialstate = {
   tasks: [],
   start: "",
+  resumeRequest: null,
   isLoading: false,
   isLoadingMore: false,
   isError: false,
@@ -35,6 +37,9 @@ export const TaskReducer = (state = initialstate, { type, payload }) => {
   switch (type) {
     case start: {
       return { ...state, start: payload };
+    }
+    case resume: {
+      return { ...state, resumeRequest: payload };
     }
     case GetTasksLOADING: {
       return { ...state, isLoading: true };

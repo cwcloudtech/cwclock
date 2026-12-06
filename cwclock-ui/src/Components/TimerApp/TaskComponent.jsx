@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
 import styles from "./Styles/TaskComp.module.css";
 import { MdDeleteForever } from "react-icons/md";
-import { FaRegEdit, FaRegCopy } from "react-icons/fa";
+import { FaRegEdit, FaRegCopy, FaRegPlayCircle } from "react-icons/fa";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
-import { deleteTasksApi, updateTasksApi } from "../../Redux/Tasks/Task.actions";
+import { deleteTasksApi, updateTasksApi, resumeTask } from "../../Redux/Tasks/Task.actions";
 import ConfirmModal from "../common/ConfirmModal";
 import memberLabel from "../common/memberLabel";
 import projectLabel from "../common/projectLabel";
@@ -210,6 +210,15 @@ const TaskComponent = ({ item }) => {
         )}
         {!isEditing && canEdit && (
           <div className={styles.RowActions}>
+            <Tooltip label={t("timeTracker.resumeTimer")}>
+              <button
+                type="button"
+                className={styles.Tags}
+                onClick={() => dispatch(resumeTask({ text: item.text, projectId: item.projectId }))}
+              >
+                <FaRegPlayCircle style={{ fontSize: "18px" }} />
+              </button>
+            </Tooltip>
             <Tooltip label={t("common.edit")}>
               <button type="button" className={styles.Tags} onClick={() => setIsEditing(true)}>
                 <FaRegEdit style={{ fontSize: "18px" }} />

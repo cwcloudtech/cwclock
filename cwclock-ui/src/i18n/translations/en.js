@@ -164,6 +164,7 @@ const en = {
     startTimer: "Start the timer",
     stop: "Stop",
     start: "Start",
+    resumeTimer: "Restart the timer on this task (today)",
     currentTime: "Current time",
     emptyTitle: "Let's start tracking!",
     emptyBody: "Pick a project above and start the timer.",

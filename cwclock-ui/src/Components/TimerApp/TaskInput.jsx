@@ -1,10 +1,10 @@
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { FiCalendar, FiUpload, FiGrid } from "react-icons/fi";
 import styles from "./Styles/TaskInput.module.css";
 import useTimer from "./useTimer";
 import useDateHook from "./useDateHook";
-import { postTasksApi, startTask } from "../../Redux/Tasks/Task.actions";
+import { postTasksApi, startTask, clearResume } from "../../Redux/Tasks/Task.actions";
 import useTime from "./useTime";
 import projectLabel from "../common/projectLabel";
 import AutocompleteSelect from "../common/AutocompleteSelect";
@@ -15,7 +15,7 @@ import { useI18n } from "../../i18n/I18nContext";
 
 const TaskInput = ({ isAdminOrOwner, onImportClick }) => {
   const { t } = useI18n();
-  const { timerOn, sec, min, hrs, handleTimer } = useTimer();
+  const { timerOn, sec, min, hrs, handleTimer, startFresh } = useTimer();
   const { hours, minutes, seconds } = useDateHook();
   const { hours2, minutes2, seconds2 } = useTime();
   const [name, setName] = useState("");
@@ -23,7 +23,7 @@ const TaskInput = ({ isAdminOrOwner, onImportClick }) => {
   const [allDayDate, setAllDayDate] = useState("");
   const [showFill, setShowFill] = useState(false);
   const allDayInputRef = useRef(null);
-  const { start } = useSelector((state) => state.tasks);
+  const { start, resumeRequest } = useSelector((state) => state.tasks);
   const { user } = useSelector((state) => state.auth);
   const { currentOrgId } = useSelector((state) => state.organizations);
   const { projects } = useSelector((state) => state.projects);
@@ -86,6 +86,46 @@ const TaskInput = ({ isAdminOrOwner, onImportClick }) => {
     }
   };
 
+  // The "play" button on a past entry (TaskComponent) drops a resumeRequest in
+  // the store; here we prefill the composer with its label + project and start
+  // the chrono, so stopping it later logs a fresh entry today for that task.
+  // If a timer is already running we close its segment first (same as pressing
+  // Stop, so no in-progress time is lost) and leave the request in place: that
+  // post flips isLoading, which remounts this composer with the timer off, and
+  // the start branch below then runs on the picked task.
+  useEffect(() => {
+    if (!resumeRequest) return;
+    if (timerOn) {
+      const prevProject = projects.find((p) => p.id === projectId);
+      if (prevProject) {
+        dispatch(
+          postTasksApi(
+            {
+              text: name || prevProject.name,
+              day: new Date().toISOString().slice(0, 10),
+              start: start,
+              end: padTimeString(`${hours2}:${minutes2}:${seconds2}`),
+              allDay: false,
+              clientId: prevProject.clientId,
+              projectId: prevProject.id,
+            },
+            currentOrgId,
+            user.token
+          )
+        );
+      }
+      handleTimer();
+      return;
+    }
+    setName(resumeRequest.text || "");
+    setProjectId(resumeRequest.projectId || "");
+    startFresh();
+    dispatch(startTask(padTimeString(`${hours}:${minutes}:${seconds}`)));
+    dispatch(clearResume());
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeRequest, timerOn]);
+
   return (
     <div className={styles.Task}>
       <div className={styles.Desc}>
@@ -94,6 +134,7 @@ const TaskInput = ({ isAdminOrOwner, onImportClick }) => {
           type="text"
           placeholder={t("timeTracker.whatAreYouWorkingOn")}
           title={t("timeTracker.whatAreYouWorkingOn")}
+          value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <AutocompleteSelect

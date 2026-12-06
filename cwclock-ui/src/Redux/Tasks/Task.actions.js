@@ -7,6 +7,7 @@ import {
   GetTasksAppendSUCCESS,
   PostTasksSUCCESS,
   start,
+  resume,
   UpdateTasksSUCCESS,
 } from "./Task.types";
 import axios from "axios";
@@ -42,6 +43,21 @@ export const fillWorkingDaysApi = (body, orgId, token) => async () => {
 
 export const startTask = (payload) => (dispatch) => {
   dispatch({ type: start, payload: payload });
+};
+
+// resumeTask asks the composer (TaskInput) to prefill itself with an existing
+// entry's label + project and (re)start the chrono, so the user can log a
+// fresh entry today for the same task - the "play" button on each row. The
+// nonce makes a repeat click on the same task re-trigger even when its text
+// and project are unchanged.
+export const resumeTask = ({ text, projectId }) => (dispatch) => {
+  dispatch({ type: resume, payload: { text, projectId, nonce: Date.now() } });
+};
+
+// clearResume drops the pending resume once the composer has consumed it, so
+// it doesn't fire again on the next render or remount.
+export const clearResume = () => (dispatch) => {
+  dispatch({ type: resume, payload: null });
 };
 // page 1 replaces the list (initial load or filter change); page > 1 appends
 // (infinite scroll), so each dispatches a different success type to keep

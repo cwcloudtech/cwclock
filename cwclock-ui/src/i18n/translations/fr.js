@@ -164,6 +164,7 @@ const fr = {
     startTimer: "Démarrer le chronomètre",
     stop: "Arrêter",
     start: "Démarrer",
+    resumeTimer: "Relancer le chronomètre sur cette tâche (aujourd'hui)",
     currentTime: "Heure actuelle",
     emptyTitle: "Commençons à suivre votre temps !",
     emptyBody: "Choisissez un projet ci-dessus et démarrez le chronomètre.",
