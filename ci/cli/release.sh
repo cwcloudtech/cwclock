@@ -4,6 +4,13 @@ set -e
 
 source ./ci/cli/compute-env.sh
 
+#? GitLab API token: the token part of GIT_CWCLOUD_CREDENTIALS ({username}:{token})
+export GITLAB_TOKEN="${GIT_CWCLOUD_CREDENTIALS#*:}"
+if [[ -z "${GITLAB_TOKEN}" ]]; then
+  echo "❌ GIT_CWCLOUD_CREDENTIALS is not set"
+  exit 1
+fi
+
 echo "Starting release process for version ${VERSION}..."
 
 #? Verify this is a new version
