@@ -106,6 +106,24 @@ type aiConnectionData struct {
 	OIDC        *models.AIConnectionOIDC `json:"oidc,omitempty"`
 	Credentials string                   `json:"credentials,omitempty"`
 	P12Password string                   `json:"p12Password,omitempty"`
+	// Optional extra headers (global/ai-instruct-2), values in clear like the
+	// token. Not omitempty: an update always writes the full list, so clearing
+	// it really clears it.
+	Headers []aiHeaderData `json:"headers"`
+}
+
+// aiHeaderData is one extra header as stored.
+type aiHeaderData struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+func headersData(headers []models.AIHeader) []aiHeaderData {
+	out := make([]aiHeaderData, 0, len(headers))
+	for _, header := range headers {
+		out = append(out, aiHeaderData{Name: header.Name, Value: header.Value})
+	}
+	return out
 }
 
 const aiConnectionSelect = `
@@ -145,6 +163,10 @@ func scanAIConnection(row pgx.Row, withRole, withFormat bool) (models.AIConnecti
 	connection.HasCredentials = strings.TrimSpace(data.Credentials) != ""
 	connection.P12Password = data.P12Password
 	connection.HasP12Password = data.P12Password != ""
+	for _, header := range data.Headers {
+		connection.Headers = append(connection.Headers,
+			models.AIHeader{Name: header.Name, Value: header.Value, HasValue: header.Value != ""})
+	}
 	connection.CreatedAt = created
 	connection.UpdatedAt = updated
 	return connection, nil
@@ -231,6 +253,7 @@ func (s *AIStore) Create(ctx context.Context, ownerID string, connection models.
 		BaseURL: connection.BaseURL, Model: connection.Model,
 		MaxTokens: connection.MaxTokens, Token: connection.Token,
 		OIDC: connection.OIDC, Credentials: connection.Credentials, P12Password: connection.P12Password,
+		Headers: headersData(connection.Headers),
 	})
 	if err != nil {
 		return models.AIConnection{}, err
@@ -242,12 +265,14 @@ func (s *AIStore) Create(ctx context.Context, ownerID string, connection models.
 }
 
 // Update replaces a connection's settings. A blank token (credentials, P12
-// password) keeps the stored one.
+// password) keeps the stored one. The extra headers are written as given: the handler
+// has already resolved the blank values against the stored ones.
 func (s *AIStore) Update(ctx context.Context, id string, connection models.AIConnection) (models.AIConnection, error) {
 	data, err := json.Marshal(aiConnectionData{
 		Name: connection.Name, Provider: connection.Provider,
 		BaseURL: connection.BaseURL, Model: connection.Model,
 		MaxTokens: connection.MaxTokens, OIDC: connection.OIDC,
+		Headers: headersData(connection.Headers),
 	})
 	if err != nil {
 		return models.AIConnection{}, err

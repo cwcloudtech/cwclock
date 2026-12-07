@@ -40,6 +40,12 @@ const (
 	codeAIOIDCCredentials = "errors.aiInvalidOidcCredentials"
 	codeAITokenURL        = "errors.aiInvalidTokenUrl"
 	codeAIModelRequired   = "errors.aiModelRequired"
+	// Optional extra headers (global/ai-instruct-2), one code per refusal.
+	codeAIHeadersTooMany  = "errors.aiHeadersTooMany"
+	codeAIHeaderName      = "errors.aiInvalidHeaderName"
+	codeAIHeaderReserved  = "errors.aiReservedHeader"
+	codeAIHeaderDuplicate = "errors.aiDuplicateHeader"
+	codeAIHeaderValue     = "errors.aiInvalidHeaderValue"
 )
 
 // AIHandler serves the AI assistant (ai-instruct-132): a user's connections
@@ -134,6 +140,16 @@ type aiConnectionPayload struct {
 	KeyID       string `json:"keyId,omitempty"`
 	P12Password string `json:"p12Password,omitempty"`
 	Scopes      string `json:"scopes,omitempty"`
+	// Headers are optional extra HTTP headers sent with every request to the
+	// model API. Absent keeps the stored list; present replaces it, and a blank
+	// value on update keeps the stored value of the header of the same name.
+	Headers *[]aiHeaderPayload `json:"headers,omitempty"`
+}
+
+// aiHeaderPayload is one extra header as the form sends it.
+type aiHeaderPayload struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 // normalize fills in what the user left blank and refuses what cannot work. The URL
@@ -179,10 +195,62 @@ func (h *AIHandler) normalize(w http.ResponseWriter, r *http.Request, p aiConnec
 		BaseURL: baseURL, Model: model, MaxTokens: maxTokens,
 		Token: strings.TrimSpace(p.Token),
 	}
+	headers, ok := normalizeHeaders(w, p.Headers, stored)
+	if !ok {
+		return models.AIConnection{}, false
+	}
+	connection.Headers = headers
 	if provider.Format == models.AIFormatLiteLLMOIDC {
 		return h.normalizeOIDC(w, p, stored, connection)
 	}
 	return connection, true
+}
+
+// normalizeHeaders resolves and checks the extra headers. nil (a client that
+// does not know them) keeps the stored list; a blank value keeps the stored
+// value of the header of the same name (case-insensitive), the values being
+// write-only like the key. Refusals never echo a value.
+func normalizeHeaders(w http.ResponseWriter, sent *[]aiHeaderPayload, stored *models.AIConnection) ([]models.AIHeader, bool) {
+	if sent == nil {
+		if stored != nil {
+			return stored.Headers, true
+		}
+		return nil, true
+	}
+	previous := map[string]string{}
+	if stored != nil {
+		for _, header := range stored.Headers {
+			previous[strings.ToLower(header.Name)] = header.Value
+		}
+	}
+	headers := make([]models.AIHeader, 0, len(*sent))
+	for _, header := range *sent {
+		name := strings.TrimSpace(header.Name)
+		value := header.Value
+		if value == "" {
+			value = previous[strings.ToLower(name)]
+		}
+		headers = append(headers, models.AIHeader{Name: name, Value: value, HasValue: value != ""})
+	}
+	if err := ai.ValidateHeaders(headers); err != nil {
+		code := codeAIHeaderName
+		var refused ai.ErrHeader
+		if errors.As(err, &refused) {
+			switch refused.Reason {
+			case ai.HeaderErrTooMany:
+				code = codeAIHeadersTooMany
+			case ai.HeaderErrReserved:
+				code = codeAIHeaderReserved
+			case ai.HeaderErrDuplicate:
+				code = codeAIHeaderDuplicate
+			case ai.HeaderErrValue:
+				code = codeAIHeaderValue
+			}
+		}
+		writeError(w, http.StatusBadRequest, err.Error(), code)
+		return nil, false
+	}
+	return headers, true
 }
 
 // normalizeOIDC fills and checks the litellm-oidc-pkjwt settings: a standard

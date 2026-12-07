@@ -154,3 +154,12 @@
   font-size: 0.85rem;
   color: var(--cw-text-muted);
 }
+
+/* extra headers editor (global/ai-instruct-2): name, value, remove */
+.headerRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}

@@ -739,6 +739,7 @@ func (c *Client) askCWCloud(ctx context.Context, connection models.AIConnection,
 	if err != nil {
 		return Response{}, err
 	}
+	setExtraHeaders(req, connection) // first: the client's own headers win
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("X-Auth-Token", connection.Token)
@@ -777,16 +778,16 @@ func (c *Client) askCWCloud(ctx context.Context, connection models.AIConnection,
 		detail := strings.TrimSpace(parsed.Error)
 		if parsed.Upstream.HTTPCode != 0 || len(parsed.Upstream.Body) > 0 {
 			detail = strings.TrimSpace(fmt.Sprintf("%s (upstream %s %d: %s)",
-				detail, parsed.Upstream.Source, parsed.Upstream.HTTPCode, snippet(parsed.Upstream.Body)))
+				detail, parsed.Upstream.Source, parsed.Upstream.HTTPCode, maskedSnippet(parsed.Upstream.Body, connection)))
 		}
 		if detail == "" {
-			detail = snippet(raw)
+			detail = maskedSnippet(raw, connection)
 		}
 		status := resp.StatusCode
 		if status < 300 {
 			status = http.StatusBadGateway // a ko on a 2xx is still a refusal
 		}
-		return Response{}, ErrRefused{Status: status, Detail: detail}
+		return Response{}, ErrRefused{Status: status, Detail: maskSecrets(detail, connection)}
 	}
 
 	var calls []ToolCall
@@ -863,6 +864,7 @@ func (c *Client) call(ctx context.Context, connection models.AIConnection, path 
 	if err != nil {
 		return err
 	}
+	setExtraHeaders(req, connection) // first: the client's own headers win
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	for name, value := range headers {
@@ -880,9 +882,15 @@ func (c *Client) call(ctx context.Context, connection models.AIConnection, path 
 		return err
 	}
 	if resp.StatusCode >= 300 {
-		return ErrRefused{Status: resp.StatusCode, Detail: snippet(raw)}
+		return ErrRefused{Status: resp.StatusCode, Detail: maskedSnippet(raw, connection)}
 	}
 	return json.Unmarshal(raw, out)
+}
+
+// maskedSnippet is snippet with the connection's secrets masked first (before the
+// cut, so a secret straddling the limit can't leak half of itself).
+func maskedSnippet(body []byte, connection models.AIConnection) string {
+	return snippet([]byte(maskSecrets(string(body), connection)))
 }
 
 // snippet is as much of a refusal as belongs in a log line or an error.

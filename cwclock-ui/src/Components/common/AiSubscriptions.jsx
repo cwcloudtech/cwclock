@@ -55,6 +55,10 @@ const emptyForm = {
   keyId: "",
   p12Password: "",
   scopes: "",
+  // optional extra HTTP headers sent with every request to the model API
+  // (global/ai-instruct-2): rows { name, value, hasValue }. Values are
+  // write-only: blank on edit keeps the stored value.
+  headers: [],
 };
 
 // The provider authenticating with OIDC + private_key_jwt instead of an API key.
@@ -202,12 +206,23 @@ const AiSubscriptions = ({ token }) => {
       keyId: c.oidc?.keyId || "",
       p12Password: "",
       scopes: c.oidc?.scopes || "",
+      headers: (c.headers || []).map((h) => ({ name: h.name, value: "", hasValue: !!h.hasValue })),
     });
     setError("");
     setShowForm(true);
   };
 
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+
+  const addHeader = () =>
+    setForm((f) => ({ ...f, headers: [...f.headers, { name: "", value: "", hasValue: false }] }));
+  const setHeader = (index, key, value) =>
+    setForm((f) => ({
+      ...f,
+      headers: f.headers.map((h, i) => (i === index ? { ...h, [key]: value } : h)),
+    }));
+  const removeHeader = (index) =>
+    setForm((f) => ({ ...f, headers: f.headers.filter((_, i) => i !== index) }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -231,6 +246,10 @@ const AiSubscriptions = ({ token }) => {
       model: form.model.trim(),
       baseUrl: form.baseUrl.trim(),
       maxTokens: form.maxTokens ? Number(form.maxTokens) : 0,
+      // fully blank rows are dropped; a blank value keeps the stored one
+      headers: form.headers
+        .filter((h) => h.name.trim() || h.value)
+        .map((h) => ({ name: h.name.trim(), value: h.value })),
     };
     if (isOidc) {
       Object.assign(payload, {
@@ -551,6 +570,43 @@ const AiSubscriptions = ({ token }) => {
               onChange={(e) => setField("maxTokens", e.target.value)}
               placeholder={t("ai.maxTokensPlaceholder")}
             />
+          </div>
+          <div className="cw-field">
+            <label className="cw-label">{t("ai.headers.title")}</label>
+            <p className={styles.intro}>{t("ai.headers.hint")}</p>
+            {form.headers.map((h, index) => (
+              <div key={index} className={styles.headerRow}>
+                <input
+                  className="cw-input"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={h.name}
+                  onChange={(e) => setHeader(index, "name", e.target.value)}
+                  placeholder={t("ai.headers.name")}
+                  aria-label={t("ai.headers.name")}
+                />
+                <input
+                  className="cw-input"
+                  type="password"
+                  autoComplete="new-password"
+                  value={h.value}
+                  onChange={(e) => setHeader(index, "value", e.target.value)}
+                  placeholder={h.hasValue ? t("ai.headers.valueLeaveBlank") : t("ai.headers.value")}
+                  aria-label={t("ai.headers.value")}
+                />
+                <Tooltip label={t("ai.headers.remove")}>
+                  <button type="button" className={styles.iconBtnDanger} onClick={() => removeHeader(index)}>
+                    <MdDeleteForever style={{ fontSize: "18px" }} />
+                  </button>
+                </Tooltip>
+              </div>
+            ))}
+            <div>
+              <Button type="button" size="sm" variant="secondary" onClick={addHeader}>
+                {t("ai.headers.add")}
+              </Button>
+            </div>
           </div>
           {error && <p className="cw-error">{error}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>

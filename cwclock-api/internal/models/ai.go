@@ -52,6 +52,14 @@ type AIConnectionOIDC struct {
 	CredentialsKind string `json:"credentialsKind"`
 }
 
+// AIHeader is one extra HTTP header of a connection. Value is write-only (it may
+// be a secret): never sent back, HasValue is what a client sees.
+type AIHeader struct {
+	Name     string `json:"name"`
+	Value    string `json:"-"`
+	HasValue bool   `json:"hasValue"`
+}
+
 // Roles on a connection. Two, not three: there is no reading a connection without
 // spending it.
 const (
@@ -116,6 +124,10 @@ type AIConnection struct {
 	HasCredentials bool   `json:"hasCredentials"`
 	P12Password    string `json:"-"`
 	HasP12Password bool   `json:"hasP12Password"`
+	// Headers are optional extra HTTP headers sent with every request to the
+	// model API (global/ai-instruct-2). Their values may be secrets: write-only
+	// like Token, clients read the names and a hasValue flag.
+	Headers []AIHeader `json:"headers,omitempty"`
 	// Role is the caller's own role on this connection (owner | user).
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -142,6 +154,13 @@ func (c AIConnection) IsOIDC() bool {
 // ClearSecrets drops every credential before a connection leaves the server.
 func (c *AIConnection) ClearSecrets() {
 	c.Token, c.Credentials, c.P12Password = "", "", ""
+	if len(c.Headers) > 0 {
+		headers := make([]AIHeader, len(c.Headers))
+		for i, header := range c.Headers {
+			headers[i] = AIHeader{Name: header.Name, HasValue: header.Value != ""}
+		}
+		c.Headers = headers
+	}
 }
 
 // AIConnectionACL is one line of a connection's access list, as its owner reads it:
