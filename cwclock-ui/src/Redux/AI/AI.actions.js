@@ -68,6 +68,19 @@ export const updateConnectionApi = (id, fields, token) => async (dispatch) => {
   }
 };
 
+// testConnectionApi tests the form's values, unsaved (global/ai-instruct-3):
+// the API answers 200 with { ok, http_code, duration_ms, endpoint, step, body,
+// request, token_request, cid } whether the provider accepted it or not, and a
+// 400 when the payload is refused like a save. No toast: the form shows the
+// outcome in its consoles.
+export const testConnectionApi = (fields, token) => async () => {
+  const { data } = await axios.post(`${BASE}/connections/test`, fields, authConfig(token));
+  return data;
+};
+
+// connectionsEndpoint is the URL a save goes to, for the troubleshooting console.
+export const connectionsEndpoint = (id) => `${BASE}/connections${id ? `/${id}` : ""}`;
+
 export const deleteConnectionApi = (id, token) => async (dispatch) => {
   try {
     await axios.delete(`${BASE}/connections/${id}`, authConfig(token));

@@ -284,6 +284,9 @@ func New(
 				r.Get("/", aiHandler.List)
 				r.Post("/", aiHandler.Create)
 				r.Post("/order", aiHandler.Reorder)
+				// Test the connection (global/ai-instruct-3): the form's
+				// values, unsaved, through one minimal model request.
+				r.Post("/test", aiHandler.TestConnection)
 				r.Put("/{id}", aiHandler.Update)
 				r.Delete("/{id}", aiHandler.Delete)
 				r.Get("/{id}/shares", aiHandler.ListShares)

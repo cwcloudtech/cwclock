@@ -9,6 +9,11 @@ import SingleSelect from "./SingleSelect";
 import ConfirmModal from "./ConfirmModal";
 import CollapsiblePanel from "./CollapsiblePanel";
 import Tooltip from "./Tooltip";
+import AiHeadersTable from "./AiHeadersTable";
+import TroubleshootingConsole from "./TroubleshootingConsole";
+import { errorConsoleText, reproduceText, testConsoleText } from "./aiTroubleshooting";
+import { toast } from "react-toastify";
+import toastOptions from "../../Redux/toastOptions";
 import {
   listProvidersApi,
   listConnectionsApi,
@@ -20,6 +25,8 @@ import {
   shareConnectionApi,
   unshareConnectionApi,
   searchShareableEmailsApi,
+  testConnectionApi,
+  connectionsEndpoint,
 } from "../../Redux/AI/AI.actions";
 import { useI18n } from "../../i18n/I18nContext";
 import { apiErrorMessage } from "../../i18n/translate";
@@ -64,9 +71,6 @@ const emptyForm = {
 
 // The provider authenticating with OIDC + private_key_jwt instead of an API key.
 const OIDC_PROVIDER = "litellm-oidc-pkjwt";
-
-// At most this many extra headers per subscription (the API refuses more).
-const MAX_HEADERS = 20;
 
 // hasAdvancedOidc: a stored connection with one of the optional OIDC settings
 // set, so the "Advanced configuration" panel opens instead of hiding it.
@@ -164,6 +168,13 @@ const AiSubscriptions = ({ token }) => {
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  // headers datatable panel, collapsed when there's no header
+  const [headersOpen, setHeadersOpen] = useState(false);
+  // "Test the connection" (global/ai-instruct-3): the troubleshooting console
+  // of a failed test or save, and the request to reproduce of the last test.
+  const [testing, setTesting] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [reproduce, setReproduce] = useState("");
 
   // sharing modal state
   const [sharing, setSharing] = useState(null); // connection whose shares are open
@@ -211,12 +222,19 @@ const AiSubscriptions = ({ token }) => {
   const effectiveModel = form.model.trim() || selectedProvider?.defaultModel || "";
   const suggestedName = effectiveModel ? `${effectiveModel}-${formSuffix}` : "";
 
+  const clearConsoles = () => {
+    setFailure("");
+    setReproduce("");
+  };
+
   const openAdd = () => {
     setEditing(null);
     setForm(emptyForm);
     setFormSuffix(randomSuffix());
     setError("");
     setAdvancedOpen(false);
+    setHeadersOpen(false);
+    clearConsoles();
     setShowForm(true);
   };
 
@@ -240,39 +258,38 @@ const AiSubscriptions = ({ token }) => {
     });
     setError("");
     setAdvancedOpen(hasAdvancedOidc(c));
+    setHeadersOpen((c.headers || []).length > 0);
+    clearConsoles();
     setShowForm(true);
+  };
+
+  const closeForm = () => {
+    clearConsoles();
+    setShowForm(false);
   };
 
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
-  // headers modal: edits a copy, OK puts it back in the form, Cancel drops it
-  const [headersDraft, setHeadersDraft] = useState(null);
-  const openHeaders = () => setHeadersDraft(form.headers.map((h) => ({ ...h })));
-  const addHeader = () =>
-    setHeadersDraft((d) => (d.length >= MAX_HEADERS ? d : [...d, { name: "", value: "", hasValue: false }]));
-  const setHeader = (index, key, value) =>
-    setHeadersDraft((d) => d.map((h, i) => (i === index ? { ...h, [key]: value } : h)));
-  const removeHeader = (index) => setHeadersDraft((d) => d.filter((_, i) => i !== index));
-  const applyHeaders = () => {
-    setForm((f) => ({ ...f, headers: headersDraft.filter((h) => h.name.trim() || h.value) }));
-    setHeadersDraft(null);
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  // validateForm checks what the API would refuse before any call; returns
+  // false (with the error shown) when the form isn't ready.
+  const validateForm = () => {
     setError("");
     if (!form.provider) {
       setError(t("ai.pickProviderError"));
-      return;
+      return false;
     }
     if (!isOidc && !editing && !form.token.trim()) {
       setError(t("ai.keyRequired"));
-      return;
+      return false;
     }
     if (isOidc && !editing && !form.credentials.trim()) {
       setError(t("ai.oidc.credentialsRequired"));
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const buildPayload = () => {
     const payload = {
       provider: form.provider,
       name: form.name.trim() || suggestedName,
@@ -280,10 +297,8 @@ const AiSubscriptions = ({ token }) => {
       model: form.model.trim(),
       baseUrl: form.baseUrl.trim(),
       maxTokens: form.maxTokens ? Number(form.maxTokens) : 0,
-      // fully blank rows are dropped; a blank value keeps the stored one
-      headers: form.headers
-        .filter((h) => h.name.trim() || h.value)
-        .map((h) => ({ name: h.name.trim(), value: h.value })),
+      // a blank value keeps the stored one
+      headers: form.headers.map((h) => ({ name: h.name.trim(), value: h.value })),
     };
     if (isOidc) {
       Object.assign(payload, {
@@ -296,6 +311,14 @@ const AiSubscriptions = ({ token }) => {
         scopes: form.scopes.trim(),
       });
     }
+    return payload;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    clearConsoles();
+    if (!validateForm()) return;
+    const payload = buildPayload();
     setBusy(true);
     try {
       if (editing) {
@@ -307,9 +330,39 @@ const AiSubscriptions = ({ token }) => {
       setForm(emptyForm);
     } catch (err) {
       setError(apiErrorMessage(err, locale));
+      setFailure(errorConsoleText(err, connectionsEndpoint(editing?.id), t("ai.console.steps.save"), t));
       if (isOidc && isAdvancedOidcError(err)) setAdvancedOpen(true);
     } finally {
       setBusy(false);
+    }
+  };
+
+  // handleTest sends the form's values, unsaved, to the test endpoint (with the
+  // id when editing, so blank secrets are the stored ones).
+  const handleTest = async () => {
+    clearConsoles();
+    if (!validateForm()) return;
+    const payload = buildPayload();
+    if (editing) payload.id = editing.id;
+    setTesting(true);
+    try {
+      const result = await dispatch(testConnectionApi(payload, token));
+      setReproduce(reproduceText(result, t));
+      if (result.ok) {
+        toast.success(
+          t("ai.test.ok", { code: result.http_code ?? "-", duration: result.duration_ms ?? 0 }),
+          toastOptions
+        );
+      } else {
+        setFailure(testConsoleText(result, t));
+        toast.error(t("ai.test.failed"), toastOptions);
+      }
+    } catch (err) {
+      setError(apiErrorMessage(err, locale));
+      setFailure(errorConsoleText(err, `${connectionsEndpoint()}/test`, t("ai.console.steps.validation"), t));
+      if (isOidc && isAdvancedOidcError(err)) setAdvancedOpen(true);
+    } finally {
+      setTesting(false);
     }
   };
 
@@ -412,16 +465,18 @@ const AiSubscriptions = ({ token }) => {
       />
     </div>
   );
-  // The extra headers are edited in their own modal, on a copy.
-  const headersButton = (
-    <div className="cw-field">
-      <div>
-        <Button type="button" size="sm" variant="secondary" onClick={openHeaders}>
-          {t("ai.headers.button", { count: form.headers.length })}
-        </Button>
-      </div>
-      <p className={styles.intro}>{t("ai.headers.hint")}</p>
-    </div>
+  // The extra headers: a datatable in a collapsible section (global/ai-instruct-3).
+  const headersPanel = (
+    <CollapsiblePanel
+      title={t("ai.headers.panel", { count: form.headers.length })}
+      open={headersOpen}
+      onToggle={setHeadersOpen}
+    >
+      <p className={styles.intro} style={{ marginBottom: 8 }}>
+        {t("ai.headers.hint")}
+      </p>
+      <AiHeadersTable headers={form.headers} onChange={(headers) => setField("headers", headers)} />
+    </CollapsiblePanel>
   );
 
   return (
@@ -492,7 +547,8 @@ const AiSubscriptions = ({ token }) => {
       <Modal
         show={showForm}
         title={editing ? t("ai.editSubscription") : t("ai.addSubscription")}
-        onClose={() => setShowForm(false)}
+        onClose={closeForm}
+        wide
       >
         <form onSubmit={handleSubmit}>
           <div className="cw-field">
@@ -545,7 +601,7 @@ const AiSubscriptions = ({ token }) => {
                       : t("ai.oidc.credentialsHint")}
                 </p>
               </div>
-              {headersButton}
+              {headersPanel}
               {/* Every optional OIDC setting: the credentials JSON usually carries
                   client_id, kid, password and scope already. */}
               <CollapsiblePanel title={t("ai.oidc.advanced")} open={advancedOpen} onToggle={setAdvancedOpen}>
@@ -636,91 +692,26 @@ const AiSubscriptions = ({ token }) => {
               {modelField}
               {baseUrlField}
               {maxTokensField}
-              {headersButton}
+              {headersPanel}
             </>
           )}
           {error && <p className="cw-error">{error}</p>}
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
-            <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>
-              {t("common.cancel")}
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, marginTop: 16 }}>
+            <Button type="button" variant="secondary" onClick={handleTest} disabled={testing || busy}>
+              {testing ? t("ai.test.testing") : t("ai.test.button")}
             </Button>
-            <Button type="submit" disabled={busy}>
-              {editing ? t("common.save") : t("ai.addSubscription")}
-            </Button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <Button type="button" variant="secondary" onClick={closeForm}>
+                {t("common.cancel")}
+              </Button>
+              <Button type="submit" disabled={busy || testing}>
+                {editing ? t("common.save") : t("ai.addSubscription")}
+              </Button>
+            </div>
           </div>
+          <TroubleshootingConsole title={t("ai.console.title")} text={failure} />
+          <TroubleshootingConsole title={t("ai.console.reproduce")} text={reproduce} variant="info" />
         </form>
-      </Modal>
-
-      {/* extra headers (global/ai-instruct-2), on top of the form */}
-      <Modal show={!!headersDraft} title={t("ai.headers.title")} onClose={() => setHeadersDraft(null)}>
-        <p className={styles.intro}>{t("ai.headers.hint")}</p>
-        {headersDraft && headersDraft.length === 0 && <p className={styles.empty}>{t("ai.headers.empty")}</p>}
-        {headersDraft && headersDraft.length > 0 && (
-          <table className={styles.headersTable}>
-            <thead>
-              <tr>
-                <th>{t("ai.headers.name")}</th>
-                <th>{t("ai.headers.value")}</th>
-                <th aria-label={t("ai.headers.remove")} />
-              </tr>
-            </thead>
-            <tbody>
-              {headersDraft.map((h, index) => (
-                <tr key={index}>
-                  <td>
-                    <input
-                      className="cw-input"
-                      type="text"
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={h.name}
-                      onChange={(e) => setHeader(index, "name", e.target.value)}
-                      placeholder="X-Tenant"
-                      aria-label={t("ai.headers.name")}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      className="cw-input"
-                      type="password"
-                      autoComplete="new-password"
-                      value={h.value}
-                      onChange={(e) => setHeader(index, "value", e.target.value)}
-                      placeholder={h.hasValue ? t("ai.headers.valueLeaveBlank") : t("ai.headers.value")}
-                      aria-label={t("ai.headers.value")}
-                    />
-                  </td>
-                  <td>
-                    <Tooltip label={t("ai.headers.remove")}>
-                      <button type="button" className={styles.iconBtnDanger} onClick={() => removeHeader(index)}>
-                        <MdDeleteForever style={{ fontSize: "18px" }} />
-                      </button>
-                    </Tooltip>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 16 }}>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={addHeader}
-            disabled={!headersDraft || headersDraft.length >= MAX_HEADERS}
-          >
-            {t("ai.headers.add")}
-          </Button>
-          <div style={{ display: "flex", gap: 8 }}>
-            <Button type="button" variant="secondary" onClick={() => setHeadersDraft(null)}>
-              {t("common.cancel")}
-            </Button>
-            <Button type="button" onClick={applyHeaders}>
-              {t("common.ok")}
-            </Button>
-          </div>
-        </div>
       </Modal>
 
       {/* sharing */}

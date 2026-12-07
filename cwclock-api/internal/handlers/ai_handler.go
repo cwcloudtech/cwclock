@@ -74,6 +74,8 @@ type AIHandler struct {
 	// cost is visible without opening the audit trail. Optional and best-effort (a
 	// nil/disabled transport is a no-op and never affects the answer).
 	disc *notify.Discord
+	// notice replaces the Discord transport of the failure notices (tests).
+	notice func(string)
 	// toolKeys mints the per-prompt ai-agent-* API key the cwclock_api tool
 	// authenticates with (see ai_tool_key.go), living toolKeyTTL at most. Nil means
 	// the tool runs with no credential (fail closed).
@@ -160,16 +162,29 @@ type aiHeaderPayload struct {
 // stored is the connection being updated (nil on create): the OIDC secrets left
 // blank are validated against it.
 func (h *AIHandler) normalize(w http.ResponseWriter, r *http.Request, p aiConnectionPayload, stored *models.AIConnection) (models.AIConnection, bool) {
-	provider, err := h.connections.FindProvider(r.Context(), strings.ToLower(strings.TrimSpace(p.Provider)))
+	provider, ok := h.findProvider(w, r, p.Provider)
+	if !ok {
+		return models.AIConnection{}, false
+	}
+	return h.normalizeWith(w, provider, p, stored)
+}
+
+// findProvider resolves the payload's provider in the catalogue (400 when unknown).
+func (h *AIHandler) findProvider(w http.ResponseWriter, r *http.Request, name string) (models.AIProvider, bool) {
+	provider, err := h.connections.FindProvider(r.Context(), strings.ToLower(strings.TrimSpace(name)))
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusBadRequest, "Pick a provider", codeAIProvider)
-			return models.AIConnection{}, false
+			return models.AIProvider{}, false
 		}
 		writeStoreError(w, err)
-		return models.AIConnection{}, false
+		return models.AIProvider{}, false
 	}
+	return provider, true
+}
 
+// normalizeWith is normalize once the provider is resolved.
+func (h *AIHandler) normalizeWith(w http.ResponseWriter, provider models.AIProvider, p aiConnectionPayload, stored *models.AIConnection) (models.AIConnection, bool) {
 	baseURL := strings.TrimRight(strings.TrimSpace(p.BaseURL), "/")
 	if baseURL == "" {
 		baseURL = provider.BaseURL
@@ -347,13 +362,16 @@ func (h *AIHandler) Providers(w http.ResponseWriter, r *http.Request) {
 }
 
 // Create stores a new connection. A key is required here (unlike an update).
-func (h *AIHandler) Create(w http.ResponseWriter, r *http.Request) {
+func (h *AIHandler) Create(rw http.ResponseWriter, r *http.Request) {
 	userID, ok := aiUserID(r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "Authentication required", CodeInvalidCredentials)
+		writeError(rw, http.StatusUnauthorized, "Authentication required", CodeInvalidCredentials)
 		return
 	}
+	// A refused or failed save is logged and notified (global/ai-instruct-3).
 	var p aiConnectionPayload
+	w := &saveCapture{ResponseWriter: rw}
+	defer func() { h.noticeSaveFailure(r, "create", p, w) }()
 	if !decodeAIBody(w, r, &p) {
 		return
 	}
@@ -376,12 +394,14 @@ func (h *AIHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 // Update replaces an owned connection's settings. A blank token keeps the stored one.
-func (h *AIHandler) Update(w http.ResponseWriter, r *http.Request) {
+func (h *AIHandler) Update(rw http.ResponseWriter, r *http.Request) {
+	var p aiConnectionPayload
+	w := &saveCapture{ResponseWriter: rw}
+	defer func() { h.noticeSaveFailure(r, "update", p, w) }()
 	owned, ok := h.ownConnection(w, r)
 	if !ok {
 		return
 	}
-	var p aiConnectionPayload
 	if !decodeAIBody(w, r, &p) {
 		return
 	}

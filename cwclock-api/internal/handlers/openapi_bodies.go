@@ -72,6 +72,7 @@ func EndpointDocs() map[string]openapi.EndpointDoc {
 		"POST /v1/ai/connections/":            body(aiConnectionPayload{}),
 		"PUT /v1/ai/connections/{id}":         body(aiConnectionPayload{}),
 		"POST /v1/ai/connections/order":       body(aiOrderPayload{}),
+		"POST /v1/ai/connections/test":        body(aiTestPayload{}),
 		"POST /v1/ai/connections/{id}/shares": body(aiGrantPayload{}),
 		"POST /v1/ai/chat":                    body(chatPayload{}),
 		// The CWAI external adapter, the one endpoint whose reply is a contract
