@@ -1,6 +1,7 @@
 const fr = {
   common: {
     save: "Enregistrer",
+    ok: "OK",
     cancel: "Annuler",
     loading: "Chargement…",
     edit: "Modifier",
@@ -736,8 +737,10 @@ const fr = {
     maxTokens: "Tokens max",
     maxTokensPlaceholder: "Laissez vide pour la valeur par défaut (4096)",
     oidc: {
+      advanced: "Configuration avancée",
       standard: "Standard d'API",
-      tokenUrl: "URL du jeton OIDC",
+      tokenUrl: "URL du jeton (facultative)",
+      tokenUrlHint: "Laissez vide pour envoyer directement le JWT signé comme Bearer.",
       credentials: "Identifiants",
       credentialsPlaceholder: "Collez un JSON d'identifiants ou un certificat P12 en base64",
       credentialsLeaveBlank: "Laisser vide pour conserver les identifiants enregistrés",
@@ -758,6 +761,8 @@ const fr = {
       scopesPlaceholder: "Facultatif, séparés par des espaces ou des virgules",
     },
     headers: {
+      button: "En-têtes ({{count}})",
+      empty: "Aucun en-tête supplémentaire.",
       title: "En-têtes",
       hint: "En-têtes HTTP supplémentaires facultatifs envoyés avec chaque requête au modèle (par exemple pour une passerelle ou un proxy). Les valeurs sont enregistrées comme la clé et ne sont plus affichées.",
       name: "Nom de l'en-tête",

@@ -155,11 +155,26 @@
   color: var(--cw-text-muted);
 }
 
-/* extra headers editor (global/ai-instruct-2): name, value, remove */
-.headerRow {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
+/* extra headers modal (global/ai-instruct-2): name, value, remove */
+.headersTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.headersTable th {
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0 6px 6px 0;
+}
+
+.headersTable td {
+  padding: 0 6px 6px 0;
+  vertical-align: middle;
+}
+
+.headersTable td:last-child,
+.headersTable th:last-child {
+  width: 1%;
+  padding-right: 0;
 }

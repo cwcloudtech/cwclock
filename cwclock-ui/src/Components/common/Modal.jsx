@@ -1,11 +1,18 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import Tooltip from "./Tooltip";
 import styles from "./Styles/Modal.module.css";
 
 const Modal = ({ show, title, onClose, children, footer, wide }) => {
+  const dialogRef = useRef(null);
   useEffect(() => {
     if (!show) return;
-    const onKeyDown = (e) => e.key === "Escape" && onClose?.();
+    // Escape closes the topmost dialog only (a modal opened from a modal).
+    const onKeyDown = (e) => {
+      if (e.key !== "Escape") return;
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (dialogs.length && dialogs[dialogs.length - 1] !== dialogRef.current) return;
+      onClose?.();
+    };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [show, onClose]);
@@ -15,6 +22,7 @@ const Modal = ({ show, title, onClose, children, footer, wide }) => {
   return (
     <div className={styles.backdrop} onMouseDown={onClose}>
       <div
+        ref={dialogRef}
         className={`${styles.dialog} ${wide ? styles.wide : ""}`}
         role="dialog"
         aria-modal="true"

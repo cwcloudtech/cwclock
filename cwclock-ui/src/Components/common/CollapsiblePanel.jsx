@@ -3,9 +3,13 @@ import { FiChevronDown, FiChevronUp } from "react-icons/fi";
 import { useI18n } from "../../i18n/I18nContext";
 import styles from "./Styles/CollapsiblePanel.module.css";
 
-const CollapsiblePanel = ({ title, defaultOpen = false, children }) => {
+// Uncontrolled by default; pass open + onToggle to drive it from the parent
+// (e.g. to open it on a validation error).
+const CollapsiblePanel = ({ title, defaultOpen = false, open: controlledOpen, onToggle, children }) => {
   const { t } = useI18n();
-  const [open, setOpen] = useState(defaultOpen);
+  const [ownOpen, setOwnOpen] = useState(defaultOpen);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = onToggle ?? setOwnOpen;
 
   return (
     <div className={styles.panel}>

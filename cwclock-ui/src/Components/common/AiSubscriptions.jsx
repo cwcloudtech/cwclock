@@ -7,6 +7,7 @@ import Button from "./Button";
 import Modal from "./Modal";
 import SingleSelect from "./SingleSelect";
 import ConfirmModal from "./ConfirmModal";
+import CollapsiblePanel from "./CollapsiblePanel";
 import Tooltip from "./Tooltip";
 import {
   listProvidersApi,
@@ -63,6 +64,33 @@ const emptyForm = {
 
 // The provider authenticating with OIDC + private_key_jwt instead of an API key.
 const OIDC_PROVIDER = "litellm-oidc-pkjwt";
+
+// At most this many extra headers per subscription (the API refuses more).
+const MAX_HEADERS = 20;
+
+// hasAdvancedOidc: a stored connection with one of the optional OIDC settings
+// set, so the "Advanced configuration" panel opens instead of hiding it.
+const hasAdvancedOidc = (c) =>
+  !!(
+    c?.oidc &&
+    (c.oidc.standard === "anthropic" ||
+      c.oidc.tokenUrl ||
+      c.oidc.clientId ||
+      c.oidc.keyId ||
+      c.oidc.scopes ||
+      c.hasP12Password ||
+      (c.maxTokens && c.maxTokens !== 4096))
+  );
+
+// isAdvancedOidcError: a refusal about one of the panel's fields.
+const isAdvancedOidcError = (err) => {
+  const data = err?.response?.data;
+  if (data?.i18n_code === "errors.aiInvalidTokenUrl") return true;
+  return (
+    data?.i18n_code === "errors.aiInvalidOidcCredentials" &&
+    /client ID|key ID|password|token URL/i.test(data?.message || "")
+  );
+};
 
 // decodeBase64 is atob tolerant of whitespace, line breaks and missing padding;
 // null when the value is not base64.
@@ -135,6 +163,7 @@ const AiSubscriptions = ({ token }) => {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   // sharing modal state
   const [sharing, setSharing] = useState(null); // connection whose shares are open
@@ -187,6 +216,7 @@ const AiSubscriptions = ({ token }) => {
     setForm(emptyForm);
     setFormSuffix(randomSuffix());
     setError("");
+    setAdvancedOpen(false);
     setShowForm(true);
   };
 
@@ -209,20 +239,24 @@ const AiSubscriptions = ({ token }) => {
       headers: (c.headers || []).map((h) => ({ name: h.name, value: "", hasValue: !!h.hasValue })),
     });
     setError("");
+    setAdvancedOpen(hasAdvancedOidc(c));
     setShowForm(true);
   };
 
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
+  // headers modal: edits a copy, OK puts it back in the form, Cancel drops it
+  const [headersDraft, setHeadersDraft] = useState(null);
+  const openHeaders = () => setHeadersDraft(form.headers.map((h) => ({ ...h })));
   const addHeader = () =>
-    setForm((f) => ({ ...f, headers: [...f.headers, { name: "", value: "", hasValue: false }] }));
+    setHeadersDraft((d) => (d.length >= MAX_HEADERS ? d : [...d, { name: "", value: "", hasValue: false }]));
   const setHeader = (index, key, value) =>
-    setForm((f) => ({
-      ...f,
-      headers: f.headers.map((h, i) => (i === index ? { ...h, [key]: value } : h)),
-    }));
-  const removeHeader = (index) =>
-    setForm((f) => ({ ...f, headers: f.headers.filter((_, i) => i !== index) }));
+    setHeadersDraft((d) => d.map((h, i) => (i === index ? { ...h, [key]: value } : h)));
+  const removeHeader = (index) => setHeadersDraft((d) => d.filter((_, i) => i !== index));
+  const applyHeaders = () => {
+    setForm((f) => ({ ...f, headers: headersDraft.filter((h) => h.name.trim() || h.value) }));
+    setHeadersDraft(null);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -273,6 +307,7 @@ const AiSubscriptions = ({ token }) => {
       setForm(emptyForm);
     } catch (err) {
       setError(apiErrorMessage(err, locale));
+      if (isOidc && isAdvancedOidcError(err)) setAdvancedOpen(true);
     } finally {
       setBusy(false);
     }
@@ -331,6 +366,63 @@ const AiSubscriptions = ({ token }) => {
   };
 
   const owned = (c) => c.ownerId === user.id || c.role === "owner";
+
+  const modelField = (
+    <div className="cw-field">
+      <label className="cw-label">{t("ai.model")}</label>
+      {/* Suggestions, not a fixed list — a vendor may ship a model the day
+          before the catalogue hears of it, and the API takes whatever is typed. */}
+      <input
+        className="cw-input"
+        type="text"
+        list="ai-model-suggestions"
+        value={form.model}
+        onChange={(e) => setField("model", e.target.value)}
+        placeholder={selectedProvider?.defaultModel || t("ai.modelPlaceholder")}
+      />
+      <datalist id="ai-model-suggestions">
+        {(selectedProvider?.models || []).map((m) => (
+          <option key={m} value={m} />
+        ))}
+      </datalist>
+    </div>
+  );
+  const baseUrlField = (
+    <div className="cw-field">
+      <label className="cw-label">{t("ai.baseUrl")}</label>
+      <input
+        className="cw-input"
+        type="text"
+        value={form.baseUrl}
+        onChange={(e) => setField("baseUrl", e.target.value)}
+        placeholder={selectedProvider?.defaultUrl || "https://..."}
+      />
+    </div>
+  );
+  const maxTokensField = (
+    <div className="cw-field">
+      <label className="cw-label">{t("ai.maxTokens")}</label>
+      <input
+        className="cw-input"
+        type="number"
+        min="1"
+        value={form.maxTokens}
+        onChange={(e) => setField("maxTokens", e.target.value)}
+        placeholder={t("ai.maxTokensPlaceholder")}
+      />
+    </div>
+  );
+  // The extra headers are edited in their own modal, on a copy.
+  const headersButton = (
+    <div className="cw-field">
+      <div>
+        <Button type="button" size="sm" variant="secondary" onClick={openHeaders}>
+          {t("ai.headers.button", { count: form.headers.length })}
+        </Button>
+      </div>
+      <p className={styles.intro}>{t("ai.headers.hint")}</p>
+    </div>
+  );
 
   return (
     <div id="ai-subscriptions" className={styles.container}>
@@ -428,26 +520,8 @@ const AiSubscriptions = ({ token }) => {
           </div>
           {isOidc ? (
             <>
-              <div className="cw-field">
-                <label className="cw-label">{t("ai.oidc.standard")}</label>
-                <SingleSelect
-                  label={t("ai.oidc.standard")}
-                  allLabel="OpenAI"
-                  options={standardOptions}
-                  value={form.standard}
-                  onChange={(v) => setField("standard", v || "openai")}
-                />
-              </div>
-              <div className="cw-field">
-                <label className="cw-label">{t("ai.oidc.tokenUrl")}</label>
-                <input
-                  className="cw-input"
-                  type="text"
-                  value={form.tokenUrl}
-                  onChange={(e) => setField("tokenUrl", e.target.value)}
-                  placeholder="https://auth.example.com/oauth2/token"
-                />
-              </div>
+              {modelField}
+              {baseUrlField}
               <div className="cw-field">
                 <label className="cw-label">{t("ai.oidc.credentials")}</label>
                 <textarea
@@ -471,143 +545,100 @@ const AiSubscriptions = ({ token }) => {
                       : t("ai.oidc.credentialsHint")}
                 </p>
               </div>
+              {headersButton}
+              {/* Every optional OIDC setting: the credentials JSON usually carries
+                  client_id, kid, password and scope already. */}
+              <CollapsiblePanel title={t("ai.oidc.advanced")} open={advancedOpen} onToggle={setAdvancedOpen}>
+                <div className="cw-field">
+                  <label className="cw-label">{t("ai.oidc.standard")}</label>
+                  <SingleSelect
+                    label={t("ai.oidc.standard")}
+                    allLabel="OpenAI"
+                    options={standardOptions}
+                    value={form.standard}
+                    onChange={(v) => setField("standard", v || "openai")}
+                  />
+                </div>
+                <div className="cw-field">
+                  <label className="cw-label">{t("ai.oidc.tokenUrl")}</label>
+                  <input
+                    className="cw-input"
+                    type="text"
+                    value={form.tokenUrl}
+                    onChange={(e) => setField("tokenUrl", e.target.value)}
+                    placeholder="https://auth.example.com/oauth2/token"
+                  />
+                  <p className={styles.intro}>{t("ai.oidc.tokenUrlHint")}</p>
+                </div>
+                <div className="cw-field">
+                  <label className="cw-label">{t("ai.oidc.clientId")}</label>
+                  <input
+                    className="cw-input"
+                    type="text"
+                    value={form.clientId}
+                    onChange={(e) => setField("clientId", e.target.value)}
+                    placeholder={t("ai.oidc.fromJson")}
+                  />
+                </div>
+                <div className="cw-field">
+                  <label className="cw-label">{t("ai.oidc.keyId")}</label>
+                  <input
+                    className="cw-input"
+                    type="text"
+                    value={form.keyId}
+                    onChange={(e) => setField("keyId", e.target.value)}
+                    placeholder={t("ai.oidc.fromJson")}
+                  />
+                </div>
+                <div className="cw-field">
+                  <label className="cw-label">{t("ai.oidc.p12Password")}</label>
+                  <input
+                    className="cw-input"
+                    type="password"
+                    autoComplete="new-password"
+                    value={form.p12Password}
+                    onChange={(e) => setField("p12Password", e.target.value)}
+                    placeholder={
+                      editing && editing.hasP12Password ? t("ai.keyLeaveBlank") : t("ai.oidc.fromJson")
+                    }
+                  />
+                </div>
+                <div className="cw-field">
+                  <label className="cw-label">{t("ai.oidc.scopes")}</label>
+                  <input
+                    className="cw-input"
+                    type="text"
+                    value={form.scopes}
+                    onChange={(e) => setField("scopes", e.target.value)}
+                    placeholder={t("ai.oidc.scopesPlaceholder")}
+                  />
+                </div>
+                {maxTokensField}
+              </CollapsiblePanel>
+            </>
+          ) : (
+            <>
               <div className="cw-field">
-                <label className="cw-label">{t("ai.oidc.clientId")}</label>
-                <input
-                  className="cw-input"
-                  type="text"
-                  value={form.clientId}
-                  onChange={(e) => setField("clientId", e.target.value)}
-                  placeholder={t("ai.oidc.fromJson")}
-                />
-              </div>
-              <div className="cw-field">
-                <label className="cw-label">{t("ai.oidc.keyId")}</label>
-                <input
-                  className="cw-input"
-                  type="text"
-                  value={form.keyId}
-                  onChange={(e) => setField("keyId", e.target.value)}
-                  placeholder={t("ai.oidc.fromJson")}
-                />
-              </div>
-              <div className="cw-field">
-                <label className="cw-label">{t("ai.oidc.p12Password")}</label>
+                <label className="cw-label">{t("ai.apiKey")}</label>
                 <input
                   className="cw-input"
                   type="password"
-                  autoComplete="new-password"
-                  value={form.p12Password}
-                  onChange={(e) => setField("p12Password", e.target.value)}
+                  autoComplete="off"
+                  value={form.token}
+                  onChange={(e) => setField("token", e.target.value)}
                   placeholder={
-                    editing && editing.hasP12Password ? t("ai.keyLeaveBlank") : t("ai.oidc.fromJson")
+                    editing
+                      ? t("ai.keyLeaveBlank")
+                      : selectedProvider?.keyHint || t("ai.apiKey")
                   }
                 />
               </div>
-              <div className="cw-field">
-                <label className="cw-label">{t("ai.oidc.scopes")}</label>
-                <input
-                  className="cw-input"
-                  type="text"
-                  value={form.scopes}
-                  onChange={(e) => setField("scopes", e.target.value)}
-                  placeholder={t("ai.oidc.scopesPlaceholder")}
-                />
-              </div>
+              {modelField}
+              {baseUrlField}
+              {maxTokensField}
+              {headersButton}
             </>
-          ) : (
-            <div className="cw-field">
-              <label className="cw-label">{t("ai.apiKey")}</label>
-              <input
-                className="cw-input"
-                type="password"
-                autoComplete="off"
-                value={form.token}
-                onChange={(e) => setField("token", e.target.value)}
-                placeholder={
-                  editing
-                    ? t("ai.keyLeaveBlank")
-                    : selectedProvider?.keyHint || t("ai.apiKey")
-                }
-              />
-            </div>
           )}
-          <div className="cw-field">
-            <label className="cw-label">{t("ai.model")}</label>
-            {/* Suggestions, not a fixed list — a vendor may ship a model the day
-                before the catalogue hears of it, and the API takes whatever is typed. */}
-            <input
-              className="cw-input"
-              type="text"
-              list="ai-model-suggestions"
-              value={form.model}
-              onChange={(e) => setField("model", e.target.value)}
-              placeholder={selectedProvider?.defaultModel || t("ai.modelPlaceholder")}
-            />
-            <datalist id="ai-model-suggestions">
-              {(selectedProvider?.models || []).map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
-          </div>
-          <div className="cw-field">
-            <label className="cw-label">{t("ai.baseUrl")}</label>
-            <input
-              className="cw-input"
-              type="text"
-              value={form.baseUrl}
-              onChange={(e) => setField("baseUrl", e.target.value)}
-              placeholder={selectedProvider?.defaultUrl || "https://..."}
-            />
-          </div>
-          <div className="cw-field">
-            <label className="cw-label">{t("ai.maxTokens")}</label>
-            <input
-              className="cw-input"
-              type="number"
-              min="1"
-              value={form.maxTokens}
-              onChange={(e) => setField("maxTokens", e.target.value)}
-              placeholder={t("ai.maxTokensPlaceholder")}
-            />
-          </div>
-          <div className="cw-field">
-            <label className="cw-label">{t("ai.headers.title")}</label>
-            <p className={styles.intro}>{t("ai.headers.hint")}</p>
-            {form.headers.map((h, index) => (
-              <div key={index} className={styles.headerRow}>
-                <input
-                  className="cw-input"
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={h.name}
-                  onChange={(e) => setHeader(index, "name", e.target.value)}
-                  placeholder={t("ai.headers.name")}
-                  aria-label={t("ai.headers.name")}
-                />
-                <input
-                  className="cw-input"
-                  type="password"
-                  autoComplete="new-password"
-                  value={h.value}
-                  onChange={(e) => setHeader(index, "value", e.target.value)}
-                  placeholder={h.hasValue ? t("ai.headers.valueLeaveBlank") : t("ai.headers.value")}
-                  aria-label={t("ai.headers.value")}
-                />
-                <Tooltip label={t("ai.headers.remove")}>
-                  <button type="button" className={styles.iconBtnDanger} onClick={() => removeHeader(index)}>
-                    <MdDeleteForever style={{ fontSize: "18px" }} />
-                  </button>
-                </Tooltip>
-              </div>
-            ))}
-            <div>
-              <Button type="button" size="sm" variant="secondary" onClick={addHeader}>
-                {t("ai.headers.add")}
-              </Button>
-            </div>
-          </div>
           {error && <p className="cw-error">{error}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
             <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>
@@ -618,6 +649,78 @@ const AiSubscriptions = ({ token }) => {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* extra headers (global/ai-instruct-2), on top of the form */}
+      <Modal show={!!headersDraft} title={t("ai.headers.title")} onClose={() => setHeadersDraft(null)}>
+        <p className={styles.intro}>{t("ai.headers.hint")}</p>
+        {headersDraft && headersDraft.length === 0 && <p className={styles.empty}>{t("ai.headers.empty")}</p>}
+        {headersDraft && headersDraft.length > 0 && (
+          <table className={styles.headersTable}>
+            <thead>
+              <tr>
+                <th>{t("ai.headers.name")}</th>
+                <th>{t("ai.headers.value")}</th>
+                <th aria-label={t("ai.headers.remove")} />
+              </tr>
+            </thead>
+            <tbody>
+              {headersDraft.map((h, index) => (
+                <tr key={index}>
+                  <td>
+                    <input
+                      className="cw-input"
+                      type="text"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={h.name}
+                      onChange={(e) => setHeader(index, "name", e.target.value)}
+                      placeholder="X-Tenant"
+                      aria-label={t("ai.headers.name")}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="cw-input"
+                      type="password"
+                      autoComplete="new-password"
+                      value={h.value}
+                      onChange={(e) => setHeader(index, "value", e.target.value)}
+                      placeholder={h.hasValue ? t("ai.headers.valueLeaveBlank") : t("ai.headers.value")}
+                      aria-label={t("ai.headers.value")}
+                    />
+                  </td>
+                  <td>
+                    <Tooltip label={t("ai.headers.remove")}>
+                      <button type="button" className={styles.iconBtnDanger} onClick={() => removeHeader(index)}>
+                        <MdDeleteForever style={{ fontSize: "18px" }} />
+                      </button>
+                    </Tooltip>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 16 }}>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={addHeader}
+            disabled={!headersDraft || headersDraft.length >= MAX_HEADERS}
+          >
+            {t("ai.headers.add")}
+          </Button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <Button type="button" variant="secondary" onClick={() => setHeadersDraft(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="button" onClick={applyHeaders}>
+              {t("common.ok")}
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       {/* sharing */}

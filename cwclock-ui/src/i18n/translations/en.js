@@ -1,6 +1,7 @@
 const en = {
   common: {
     save: "Save",
+    ok: "OK",
     cancel: "Cancel",
     loading: "Loading…",
     edit: "Edit",
@@ -735,8 +736,10 @@ const en = {
     maxTokens: "Max tokens",
     maxTokensPlaceholder: "Leave blank for the default (4096)",
     oidc: {
+      advanced: "Advanced configuration",
       standard: "API standard",
-      tokenUrl: "OIDC token URL",
+      tokenUrl: "Token URL (optional)",
+      tokenUrlHint: "Leave empty to send the signed JWT directly as Bearer.",
       credentials: "Credentials",
       credentialsPlaceholder: "Paste a credentials JSON or a P12 certificate in base64",
       credentialsLeaveBlank: "Leave blank to keep the stored credentials",
@@ -757,6 +760,8 @@ const en = {
       scopesPlaceholder: "Optional, separated by spaces or commas",
     },
     headers: {
+      button: "Headers ({{count}})",
+      empty: "No extra header.",
       title: "Headers",
       hint: "Optional extra HTTP headers sent with every request to the model (e.g. for a gateway or a proxy). Values are stored like the key and never shown again.",
       name: "Header name",
