@@ -7,6 +7,11 @@ package agent
 // own private key (private_key_jwt, RFC 7523). The key comes from ONE value,
 // litellm_oidc_pkjwt_credentials_b64, auto-detected: a credentials JSON (raw or
 // base64), a PKCS#12 bundle in base64, or a PEM private key.
+//
+// The token URL is optional (global/ai-instruct-2): left empty, there is no
+// token request and the same signed JWT (aud = litellm_oidc_pkjwt_base_url,
+// scope claim when scopes are set) is sent directly as the Bearer, re-signed a
+// minute before it expires and once on a 401.
 
 import (
 	"bytes"
@@ -50,7 +55,10 @@ const (
 
 // oidcSettings is the provider configuration (litellm_oidc_pkjwt_* keys).
 type oidcSettings struct {
+	// TokenURL is optional: empty sends the signed JWT directly as Bearer, with
+	// Audience (the configured base URL) as its aud.
 	TokenURL    string
+	Audience    string
 	Credentials string
 	ClientID    string
 	KeyID       string
@@ -72,6 +80,7 @@ type oidcAuth struct {
 	clientID string
 	keyID    string
 	tokenURL string
+	audience string
 	scopes   []string
 
 	mu     sync.Mutex
@@ -194,11 +203,23 @@ func newOIDCAuth(s oidcSettings) (*oidcAuth, error) {
 			", or client_id / kid in the credentials JSON")
 	}
 	tokenURL := strings.TrimSpace(s.TokenURL)
-	if u, err := url.ParseRequestURI(tokenURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+	if tokenURL != "" && !isHTTPURL(tokenURL) {
 		return nil, oidcCredentialsError("litellm_oidc_pkjwt_token_url must be an http or https URL")
 	}
-	return &oidcAuth{key: key, clientID: clientID, keyID: keyID, tokenURL: tokenURL, scopes: scopes}, nil
+	audience := strings.TrimRight(strings.TrimSpace(s.Audience), "/")
+	if tokenURL == "" && !isHTTPURL(audience) {
+		return nil, oidcCredentialsError("without litellm_oidc_pkjwt_token_url, litellm_oidc_pkjwt_base_url (the JWT audience) must be an http or https URL")
+	}
+	return &oidcAuth{key: key, clientID: clientID, keyID: keyID, tokenURL: tokenURL, audience: audience, scopes: scopes}, nil
 }
+
+func isHTTPURL(raw string) bool {
+	u, err := url.ParseRequestURI(raw)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
+}
+
+// direct reports whether the signed JWT is the Bearer itself (no token URL).
+func (a *oidcAuth) direct() bool { return a.tokenURL == "" }
 
 // decodeOIDCP12 opens the bundle trying the password as given, trimmed, then
 // trimmed with a trailing newline.
@@ -271,18 +292,27 @@ func decodeBase64Lenient(s string) ([]byte, error) {
 }
 
 // assertion is the signed client assertion: RS256, kid header, iss = sub =
-// client ID, aud = token URL, iat = nbf = now, exp = now + 5 min, random jti.
+// client ID, aud = token URL (the base URL when sent directly as Bearer, with
+// a scope claim when scopes are set), iat = nbf = now, exp = now + 5 min,
+// random jti.
 func (a *oidcAuth) assertion(now time.Time) (string, error) {
 	jti := make([]byte, 16)
 	if _, err := rand.Read(jti); err != nil {
 		return "", err
 	}
 	header, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "kid": a.keyID})
-	claims, _ := json.Marshal(map[string]any{
+	payload := map[string]any{
 		"iss": a.clientID, "sub": a.clientID, "aud": a.tokenURL,
 		"iat": now.Unix(), "nbf": now.Unix(), "exp": now.Add(oidcAssertionTTL).Unix(),
 		"jti": hex.EncodeToString(jti),
-	})
+	}
+	if a.direct() {
+		payload["aud"] = a.audience
+		if len(a.scopes) > 0 {
+			payload["scope"] = strings.Join(a.scopes, " ")
+		}
+	}
+	claims, _ := json.Marshal(payload)
 	enc := base64.RawURLEncoding
 	signingInput := enc.EncodeToString(header) + "." + enc.EncodeToString(claims)
 	digest := sha256.Sum256([]byte(signingInput))
@@ -293,8 +323,9 @@ func (a *oidcAuth) assertion(now time.Time) (string, error) {
 	return signingInput + "." + enc.EncodeToString(signature), nil
 }
 
-// accessToken returns the cached token, or requests a new one when there is
-// none or it expires within a minute.
+// accessToken returns the cached token, or a new one when there is none or it
+// expires within a minute: from the token endpoint, or the signed JWT itself
+// without a token URL.
 func (a *oidcAuth) accessToken(ctx context.Context, client *http.Client) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -305,6 +336,11 @@ func (a *oidcAuth) accessToken(ctx context.Context, client *http.Client) (string
 	assertion, err := a.assertion(now)
 	if err != nil {
 		return "", err
+	}
+	if a.direct() {
+		// No token URL: the signed JWT is the Bearer itself.
+		a.token, a.expiry = assertion, now.Add(oidcAssertionTTL)
+		return a.token, nil
 	}
 	form := url.Values{
 		"grant_type":            {"client_credentials"},
@@ -380,11 +416,15 @@ func oidcEndpoint(base, standard string) string {
 // litellm-oidc-pkjwt — a 401 then drops the token and retries once.
 func (agent *LLMAgent) postProvider(ctx context.Context, endpoint string, body []byte,
 	headers map[string]string, apiKeyHeader func(*http.Request)) (*http.Response, error) {
+	if agent.extraHeadersErr != nil {
+		return nil, agent.extraHeadersErr
+	}
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 		if err != nil {
 			return nil, fmt.Errorf("failed to create request: %w", err)
 		}
+		setAdditionalHeaders(req, agent.extraHeaders) // first: the CLI's own headers win
 		req.Header.Set("Content-Type", "application/json")
 		for name, value := range headers {
 			req.Header.Set(name, value)

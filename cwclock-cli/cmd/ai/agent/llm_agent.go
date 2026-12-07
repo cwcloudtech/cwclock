@@ -32,6 +32,10 @@ type LLMAgent struct {
 	standard string
 	oidc     *oidcAuth
 	oidcErr  error
+	// AI_PROVIDER_ADDITIONAL_HEADERS, and why it is invalid (reported on the
+	// first AI call).
+	extraHeaders    []extraHeader
+	extraHeadersErr error
 }
 
 // NewLLMAgent creates a new LLM agent connected to an MCP server
@@ -82,6 +86,7 @@ func NewLLMAgent(serverURL string, modelName string, provider string) *LLMAgent 
 		}
 		oidc, oidcErr = newOIDCAuth(oidcSettings{
 			TokenURL:    config.GetLiteLLMOIDCTokenURL(),
+			Audience:    config.GetLiteLLMOIDCBaseURL(),
 			Credentials: config.GetLiteLLMOIDCCredentialsB64(),
 			ClientID:    config.GetLiteLLMOIDCClientID(),
 			KeyID:       config.GetLiteLLMOIDCKeyID(),
@@ -101,6 +106,7 @@ func NewLLMAgent(serverURL string, modelName string, provider string) *LLMAgent 
 	if utils.IsBlank(modelName) {
 		modelName = defaultModel
 	}
+	extraHeaders, extraHeadersErr := loadAdditionalHeaders()
 
 	return &LLMAgent{
 		serverURL:       serverURL,
@@ -112,6 +118,8 @@ func NewLLMAgent(serverURL string, modelName string, provider string) *LLMAgent 
 		standard:        standard,
 		oidc:            oidc,
 		oidcErr:         oidcErr,
+		extraHeaders:    extraHeaders,
+		extraHeadersErr: extraHeadersErr,
 	}
 }
 
@@ -1164,6 +1172,9 @@ func (agent *LLMAgent) callCwcloud(ctx context.Context, req CwcloudRequest) (*Cw
 	if utils.IsBlank(agent.apiKey) {
 		return nil, fmt.Errorf("cwcloud_api_key config is not set")
 	}
+	if agent.extraHeadersErr != nil {
+		return nil, agent.extraHeadersErr
+	}
 
 	reqBody, err := json.Marshal(req)
 	if err != nil {
@@ -1175,6 +1186,7 @@ func (agent *LLMAgent) callCwcloud(ctx context.Context, req CwcloudRequest) (*Cw
 		return nil, fmt.Errorf("failed to create CWCloud request: %w", err)
 	}
 
+	setAdditionalHeaders(httpReq, agent.extraHeaders) // first: the CLI's own headers win
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
 	httpReq.Header.Set("X-Auth-Token", agent.apiKey)
@@ -1211,6 +1223,9 @@ func (agent *LLMAgent) callCwcloud(ctx context.Context, req CwcloudRequest) (*Cw
 }
 
 func (agent *LLMAgent) callGemini(ctx context.Context, req GeminiGenerateContentRequest) (*GeminiGenerateContentResponse, error) {
+	if agent.extraHeadersErr != nil {
+		return nil, agent.extraHeadersErr
+	}
 	reqBody, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal Gemini request: %w", err)
@@ -1222,6 +1237,7 @@ func (agent *LLMAgent) callGemini(ctx context.Context, req GeminiGenerateContent
 		return nil, fmt.Errorf("failed to create Gemini request: %w", err)
 	}
 
+	setAdditionalHeaders(httpReq, agent.extraHeaders) // first: the CLI's own headers win
 	httpReq.Header.Set("Content-Type", "application/json")
 
 	httpResp, err := agent.httpClient.Do(httpReq)
