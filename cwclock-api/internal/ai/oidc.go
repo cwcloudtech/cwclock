@@ -4,7 +4,10 @@ package ai
 // OpenAI and the Anthropic APIs) behind an OIDC authorization server. The
 // gateway takes a Bearer access token obtained with the client credentials
 // grant, the client authenticating with a JWT assertion signed by its own
-// private key (private_key_jwt, RFC 7523). The key comes from ONE credentials
+// private key (private_key_jwt, RFC 7523). The token URL is optional
+// (global/ai-instruct-2): left empty, there is no token request and the same
+// signed JWT (aud = the subscription's base URL) is the Bearer itself, for
+// gateways that verify it directly. The key comes from ONE credentials
 // value, auto-detected: a credentials JSON, a PKCS#12 bundle in base64, or a PEM
 // private key.
 
@@ -55,8 +58,11 @@ type ErrOIDCCredentials struct{ Reason string }
 func (e ErrOIDCCredentials) Error() string { return "ai: OIDC credentials: " + e.Reason }
 
 // OIDCSettings is what a token request needs, as a connection stores it.
+// TokenURL may be empty: the signed JWT is then sent directly as Bearer, with
+// Audience (the subscription's base URL) as its aud.
 type OIDCSettings struct {
 	TokenURL    string
+	Audience    string
 	Credentials string
 	ClientID    string
 	KeyID       string
@@ -66,7 +72,8 @@ type OIDCSettings struct {
 
 // OIDCSettingsOf reads them off a connection.
 func OIDCSettingsOf(connection models.AIConnection) OIDCSettings {
-	s := OIDCSettings{Credentials: connection.Credentials, Password: connection.P12Password}
+	s := OIDCSettings{Credentials: connection.Credentials, Password: connection.P12Password,
+		Audience: strings.TrimRight(strings.TrimSpace(connection.BaseURL), "/")}
 	if connection.OIDC != nil {
 		s.TokenURL, s.ClientID, s.KeyID, s.Scopes =
 			connection.OIDC.TokenURL, connection.OIDC.ClientID, connection.OIDC.KeyID, connection.OIDC.Scopes
@@ -90,8 +97,13 @@ type oidcSigner struct {
 	clientID string
 	keyID    string
 	tokenURL string
+	// audience is the aud of a directly sent JWT (no token URL).
+	audience string
 	scopes   []string
 }
+
+// direct reports whether the signed JWT is the Bearer itself (no token URL).
+func (s *oidcSigner) direct() bool { return s.tokenURL == "" }
 
 // ParseOIDCScopes splits a scope list on spaces and commas.
 func ParseOIDCScopes(s string) []string {
@@ -211,10 +223,19 @@ func resolveOIDC(s OIDCSettings) (*oidcSigner, string, error) {
 			" (set it on the subscription, or as client_id / kid in the credentials JSON)"}
 	}
 	tokenURL := strings.TrimSpace(s.TokenURL)
-	if u, err := url.ParseRequestURI(tokenURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+	if tokenURL != "" && !isHTTPURL(tokenURL) {
 		return nil, kind, ErrOIDCCredentials{Reason: "the token URL must be an http or https URL"}
 	}
-	return &oidcSigner{key: key, clientID: clientID, keyID: keyID, tokenURL: tokenURL, scopes: scopes}, kind, nil
+	audience := strings.TrimRight(strings.TrimSpace(s.Audience), "/")
+	if tokenURL == "" && !isHTTPURL(audience) {
+		return nil, kind, ErrOIDCCredentials{Reason: "without a token URL, the base URL (the JWT audience) must be an http or https URL"}
+	}
+	return &oidcSigner{key: key, clientID: clientID, keyID: keyID, tokenURL: tokenURL, audience: audience, scopes: scopes}, kind, nil
+}
+
+func isHTTPURL(raw string) bool {
+	u, err := url.ParseRequestURI(raw)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }
 
 // ValidateOIDC checks a connection's settings end to end (credentials decoded,
@@ -296,14 +317,23 @@ func decodeBase64(s string) ([]byte, error) {
 	return base64.RawStdEncoding.DecodeString(strings.TrimRight(s, "="))
 }
 
+// oidcClaims are the assertion's claims; Scope is only set on a directly sent
+// JWT (the token request carries the scopes in its form instead).
+type oidcClaims struct {
+	jwt.RegisteredClaims
+	Scope string `json:"scope,omitempty"`
+}
+
 // assertion is the client's signed proof of identity: RS256, kid header,
-// iss = sub = client ID, aud = token URL, five minutes of validity.
+// iss = sub = client ID, aud = token URL (or the base URL when the JWT is the
+// Bearer itself, with a scope claim when scopes are set), five minutes of
+// validity.
 func (s *oidcSigner) assertion(now time.Time) (string, error) {
 	jti := make([]byte, 16)
 	if _, err := rand.Read(jti); err != nil {
 		return "", err
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.RegisteredClaims{
+	claims := oidcClaims{RegisteredClaims: jwt.RegisteredClaims{
 		Issuer:    s.clientID,
 		Subject:   s.clientID,
 		Audience:  jwt.ClaimStrings{s.tokenURL},
@@ -311,7 +341,14 @@ func (s *oidcSigner) assertion(now time.Time) (string, error) {
 		NotBefore: jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(now.Add(oidcAssertionTTL)),
 		ID:        hex.EncodeToString(jti),
-	})
+	}}
+	if s.direct() {
+		claims.Audience = jwt.ClaimStrings{s.audience}
+		if len(s.scopes) > 0 {
+			claims.Scope = strings.Join(s.scopes, " ")
+		}
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
 	token.Header["kid"] = s.keyID
 	return token.SignedString(s.key)
 }
@@ -393,7 +430,7 @@ type oidcEntry struct {
 
 func oidcCacheKey(s OIDCSettings) string {
 	sum := sha256.Sum256([]byte(strings.Join([]string{
-		s.TokenURL, s.Credentials, s.ClientID, s.KeyID, s.Password, s.Scopes,
+		s.TokenURL, s.Audience, s.Credentials, s.ClientID, s.KeyID, s.Password, s.Scopes,
 	}, "\x00")))
 	return hex.EncodeToString(sum[:])
 }
@@ -417,13 +454,24 @@ func (t *oidcTokens) entry(s OIDCSettings) (*oidcEntry, error) {
 	return e, nil
 }
 
-// get returns the cached token, or a new one when it expires within a minute.
+// get returns the cached token, or a new one when it expires within a minute:
+// from the token endpoint, or the signed JWT itself without a token URL.
 func (e *oidcEntry) get(ctx context.Context, client *http.Client) (string, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := time.Now()
 	if e.token != "" && e.expiry.Sub(now) > oidcExpiryDelta {
 		return e.token, nil
+	}
+	if e.signer.direct() {
+		// No token URL: the signed JWT is the Bearer, re-signed when it
+		// expires within a minute.
+		token, err := e.signer.assertion(now)
+		if err != nil {
+			return "", err
+		}
+		e.token, e.expiry = token, now.Add(oidcAssertionTTL)
+		return token, nil
 	}
 	token, expiry, err := e.signer.requestToken(ctx, client, now)
 	if err != nil {

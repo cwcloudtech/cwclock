@@ -40,7 +40,8 @@ const (
 type AIConnectionOIDC struct {
 	// Standard is openai | anthropic: which wire format the gateway is asked in.
 	Standard string `json:"standard"`
-	// TokenURL is the OIDC token endpoint, also the assertion audience.
+	// TokenURL is the OIDC token endpoint, also the assertion audience. Optional:
+	// empty sends the signed JWT directly as Bearer (aud = the base URL).
 	TokenURL string `json:"tokenUrl"`
 	// ClientID / KeyID may be blank when the credentials JSON carries them.
 	ClientID string `json:"clientId"`
@@ -138,8 +139,8 @@ type AIConnection struct {
 // check, not a reachability one.
 func (c AIConnection) Configured() bool {
 	if c.IsOIDC() {
-		return strings.TrimSpace(c.BaseURL) != "" && c.OIDC != nil &&
-			strings.TrimSpace(c.OIDC.TokenURL) != "" && strings.TrimSpace(c.Credentials) != ""
+		// The token URL is optional (the signed JWT is then the Bearer).
+		return strings.TrimSpace(c.BaseURL) != "" && c.OIDC != nil && strings.TrimSpace(c.Credentials) != ""
 	}
 	return strings.TrimSpace(c.Provider) != "" &&
 		strings.TrimSpace(c.BaseURL) != "" &&

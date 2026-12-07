@@ -257,3 +257,73 @@ func TestOIDCTokenError(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// Without a token URL there is no token request: the signed JWT (aud = the
+// base URL, scope claim when scopes are set) is the Bearer itself, cached, and
+// re-signed once on a 401.
+func TestAskOIDCDirectJWT(t *testing.T) {
+	key, bundle := testP12(t, "secret")
+	var calls atomic.Int32
+	var bearers []string
+	var gatewayURL string
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		bearers = append(bearers, bearer)
+		claims := oidcClaims{}
+		parsed, err := jwt.ParseWithClaims(bearer, &claims, func(*jwt.Token) (any, error) { return &key.PublicKey, nil },
+			jwt.WithValidMethods([]string{"RS256"}), jwt.WithAudience(gatewayURL))
+		if err != nil || !parsed.Valid {
+			t.Errorf("bearer is not the signed JWT: %v", err)
+		} else if parsed.Header["kid"] != "kid-1" || claims.Issuer != "client-1" || claims.Subject != "client-1" ||
+			claims.Scope != "llm.read llm.write" || len(claims.ID) != 32 ||
+			!claims.ExpiresAt.Time.Equal(claims.IssuedAt.Add(5*time.Minute)) {
+			t.Errorf("claims = %+v header = %v", claims, parsed.Header)
+		}
+		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("X-Tenant") != "acme" {
+			t.Errorf("path %s headers %v", r.URL.Path, r.Header)
+		}
+		if n == 2 { // refuse once: the JWT is re-signed and the call retried
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+	}))
+	defer gateway.Close()
+	gatewayURL = gateway.URL
+
+	connection := models.AIConnection{
+		Provider: models.AIFormatLiteLLMOIDC, Format: models.AIFormatLiteLLMOIDC, BaseURL: gateway.URL, Model: "m",
+		Credentials: credentialsJSON(t, bundle, nil),
+		OIDC:        &models.AIConnectionOIDC{Standard: models.AIStandardOpenAI, Scopes: "llm.read, llm.write"},
+		Headers:     []models.AIHeader{{Name: "X-Tenant", Value: "acme"}},
+	}
+	if !connection.Configured() {
+		t.Fatal("a connection without a token URL is not configured")
+	}
+	client := New()
+	request := Request{Messages: []Turn{TurnOf(models.AIChatRoleUser, "hi")}}
+	for i := 0; i < 2; i++ {
+		if resp, err := client.Ask(context.Background(), connection, request); err != nil || resp.Message != "ok" {
+			t.Fatalf("ask %d: %v %+v", i, err, resp)
+		}
+	}
+	// call 1 ok; call 2 refused with the cached JWT; call 3 re-signed.
+	if calls.Load() != 3 || bearers[0] != bearers[1] || bearers[1] == bearers[2] {
+		t.Errorf("calls = %d, cached/re-signed bearers wrong", calls.Load())
+	}
+}
+
+func TestResolveOIDCWithoutTokenURL(t *testing.T) {
+	_, bundle := testP12(t, "secret")
+	creds := credentialsJSON(t, bundle, nil)
+	if _, err := ValidateOIDC(OIDCSettings{Audience: "https://gateway.example.com", Credentials: creds}); err != nil {
+		t.Errorf("empty token URL refused: %v", err)
+	}
+	if _, err := ValidateOIDC(OIDCSettings{Audience: "nope", Credentials: creds}); err == nil {
+		t.Error("an empty token URL with no usable base URL accepted")
+	}
+	if _, err := ValidateOIDC(OIDCSettings{TokenURL: "nope", Audience: "https://gateway.example.com", Credentials: creds}); err == nil {
+		t.Error("an invalid token URL accepted")
+	}
+}

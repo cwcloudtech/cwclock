@@ -133,13 +133,15 @@ type aiConnectionPayload struct {
 	// litellm-oidc-pkjwt only. Credentials (a credentials JSON, or a PKCS#12
 	// bundle in base64, or a PEM private key; auto-detected) and P12Password
 	// are write-only: blank on update keeps the stored value.
-	Standard    string `json:"standard,omitempty"`
-	TokenURL    string `json:"tokenUrl,omitempty"`
-	Credentials string `json:"credentials,omitempty"`
-	ClientID    string `json:"clientId,omitempty"`
-	KeyID       string `json:"keyId,omitempty"`
-	P12Password string `json:"p12Password,omitempty"`
-	Scopes      string `json:"scopes,omitempty"`
+	Standard string `json:"standard,omitempty"`
+	// TokenURL is optional: empty sends the signed JWT directly as Bearer.
+	// Absent (null) on an update keeps the stored OIDC settings.
+	TokenURL    *string `json:"tokenUrl,omitempty"`
+	Credentials string  `json:"credentials,omitempty"`
+	ClientID    string  `json:"clientId,omitempty"`
+	KeyID       string  `json:"keyId,omitempty"`
+	P12Password string  `json:"p12Password,omitempty"`
+	Scopes      string  `json:"scopes,omitempty"`
 	// Headers are optional extra HTTP headers sent with every request to the
 	// model API. Absent keeps the stored list; present replaces it, and a blank
 	// value on update keeps the stored value of the header of the same name.
@@ -253,26 +255,34 @@ func normalizeHeaders(w http.ResponseWriter, sent *[]aiHeaderPayload, stored *mo
 	return headers, true
 }
 
+// deref is a string pointer's value, "" for nil.
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 // normalizeOIDC fills and checks the litellm-oidc-pkjwt settings: a standard
-// (openai by default), a token URL, a model, and credentials that decode into a
+// (openai by default), an optional token URL, a model, and credentials that decode into a
 // usable key with a client ID and a key ID. A client that does not know these
 // fields (no tokenUrl sent on an update) keeps the stored ones.
 func (h *AIHandler) normalizeOIDC(w http.ResponseWriter, p aiConnectionPayload, stored *models.AIConnection,
 	connection models.AIConnection) (models.AIConnection, bool) {
 	oidc := models.AIConnectionOIDC{
 		Standard: strings.ToLower(strings.TrimSpace(p.Standard)),
-		TokenURL: strings.TrimSpace(p.TokenURL),
+		TokenURL: strings.TrimSpace(deref(p.TokenURL)),
 		ClientID: strings.TrimSpace(p.ClientID),
 		KeyID:    strings.TrimSpace(p.KeyID),
 		Scopes:   strings.TrimSpace(p.Scopes),
 	}
-	if oidc.TokenURL == "" && stored != nil && stored.OIDC != nil {
+	if p.TokenURL == nil && stored != nil && stored.OIDC != nil {
 		oidc = *stored.OIDC
 	}
 	if oidc.Standard != models.AIStandardAnthropic {
 		oidc.Standard = models.AIStandardOpenAI
 	}
-	if !strings.HasPrefix(oidc.TokenURL, "https://") && !strings.HasPrefix(oidc.TokenURL, "http://") {
+	if oidc.TokenURL != "" && !strings.HasPrefix(oidc.TokenURL, "https://") && !strings.HasPrefix(oidc.TokenURL, "http://") {
 		writeError(w, http.StatusBadRequest, "The token URL must be an http or https URL", codeAITokenURL)
 		return models.AIConnection{}, false
 	}
@@ -297,7 +307,7 @@ func (h *AIHandler) normalizeOIDC(w http.ResponseWriter, p aiConnectionPayload, 
 		return models.AIConnection{}, false
 	}
 	kind, err := ai.ValidateOIDC(ai.OIDCSettings{
-		TokenURL: oidc.TokenURL, Credentials: credentials, ClientID: oidc.ClientID,
+		TokenURL: oidc.TokenURL, Audience: connection.BaseURL, Credentials: credentials, ClientID: oidc.ClientID,
 		KeyID: oidc.KeyID, Password: password, Scopes: oidc.Scopes,
 	})
 	if err != nil {
