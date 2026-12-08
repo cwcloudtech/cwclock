@@ -27,13 +27,30 @@ const (
 	// OpenAI or the Anthropic wire format depending on the connection's Standard.
 	// It is also the provider's catalogue name.
 	AIFormatLiteLLMOIDC = "litellm-oidc-pkjwt"
+	// AIFormatLiteLLM is the same gateway without the OIDC authentication
+	// (global/ai-instruct-4): the OpenAI or the Anthropic wire format depending on
+	// the connection's standard, an optional API key sent as Bearer. It is also
+	// the provider's catalogue name.
+	AIFormatLiteLLM = "litellm"
 )
 
-// The API flavours an OIDC-authenticated gateway may speak (AIConnection.Standard).
+// The API flavours a LiteLLM gateway (with or without OIDC) may speak.
 const (
 	AIStandardOpenAI    = "openai"
 	AIStandardAnthropic = "anthropic"
 )
+
+// IsValidAIStandard reports whether standard is one a gateway may be asked in.
+func IsValidAIStandard(standard string) bool {
+	return standard == AIStandardOpenAI || standard == AIStandardAnthropic
+}
+
+// AIConnectionLiteLLM is the non-secret part of a plain litellm connection
+// (global/ai-instruct-4). Its optional API key is the connection's Token.
+type AIConnectionLiteLLM struct {
+	// Standard is openai | anthropic: which wire format the gateway is asked in.
+	Standard string `json:"standard"`
+}
 
 // AIConnectionOIDC is the non-secret part of a litellm-oidc-pkjwt connection.
 // The secrets (credentials, P12 password) live on AIConnection, write-only.
@@ -119,6 +136,8 @@ type AIConnection struct {
 	HasToken bool `json:"hasToken"`
 	// OIDC is set on litellm-oidc-pkjwt connections only.
 	OIDC *AIConnectionOIDC `json:"oidc,omitempty"`
+	// LiteLLM is set on plain litellm connections only.
+	LiteLLM *AIConnectionLiteLLM `json:"litellm,omitempty"`
 	// Credentials (a P12 bundle in base64 or a credentials JSON) and P12Password
 	// are write-only secrets, like Token; the Has* flags are what clients see.
 	Credentials    string `json:"-"`
@@ -142,6 +161,10 @@ func (c AIConnection) Configured() bool {
 		// The token URL is optional (the signed JWT is then the Bearer).
 		return strings.TrimSpace(c.BaseURL) != "" && c.OIDC != nil && strings.TrimSpace(c.Credentials) != ""
 	}
+	if c.IsLiteLLM() {
+		// The API key is optional (a gateway may need none, or take it in a header).
+		return strings.TrimSpace(c.BaseURL) != "" && strings.TrimSpace(c.Model) != ""
+	}
 	return strings.TrimSpace(c.Provider) != "" &&
 		strings.TrimSpace(c.BaseURL) != "" &&
 		strings.TrimSpace(c.Token) != ""
@@ -150,6 +173,19 @@ func (c AIConnection) Configured() bool {
 // IsOIDC reports whether the connection authenticates with OIDC + private_key_jwt.
 func (c AIConnection) IsOIDC() bool {
 	return c.Format == AIFormatLiteLLMOIDC || c.Provider == AIFormatLiteLLMOIDC
+}
+
+// IsLiteLLM reports whether the connection is a plain LiteLLM gateway (no OIDC).
+func (c AIConnection) IsLiteLLM() bool {
+	return c.Format == AIFormatLiteLLM || c.Provider == AIFormatLiteLLM
+}
+
+// LiteLLMStandard is the standard a litellm connection is asked in (openai by default).
+func (c AIConnection) LiteLLMStandard() string {
+	if c.LiteLLM != nil && c.LiteLLM.Standard == AIStandardAnthropic {
+		return AIStandardAnthropic
+	}
+	return AIStandardOpenAI
 }
 
 // ClearSecrets drops every credential before a connection leaves the server.

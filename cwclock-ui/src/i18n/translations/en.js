@@ -734,7 +734,12 @@ const en = {
     modelPlaceholder: "Leave blank for the provider's default",
     baseUrl: "Base URL",
     maxTokens: "Max tokens",
+    modelRequiredPlaceholder: "Required: the model name on the gateway",
     maxTokensPlaceholder: "Leave blank for the default (4096)",
+    litellm: {
+      apiKey: "API key (optional)",
+      apiKeyHint: "Sent as \"Authorization: Bearer\". Leave empty when the gateway needs none (other authentication headers go in Headers).",
+    },
     oidc: {
       advanced: "Advanced configuration",
       standard: "API standard",
@@ -900,6 +905,7 @@ const en = {
     aiReservedHeader: "This header is set by the application and can't be overridden.",
     aiDuplicateHeader: "The same header is listed twice.",
     aiInvalidHeaderValue: "A header value can't contain a line break.",
+    aiInvalidStandard: "The API standard must be OpenAI or Anthropic.",
     aiModelRequired: "A model is required.",
     aiInvalidRole: "Invalid role.",
     aiEmptyMessage: "Please ask something.",

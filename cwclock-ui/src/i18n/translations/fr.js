@@ -735,7 +735,12 @@ const fr = {
     modelPlaceholder: "Laissez vide pour le modèle par défaut du fournisseur",
     baseUrl: "URL de base",
     maxTokens: "Tokens max",
+    modelRequiredPlaceholder: "Obligatoire : le nom du modèle sur la passerelle",
     maxTokensPlaceholder: "Laissez vide pour la valeur par défaut (4096)",
+    litellm: {
+      apiKey: "Clé API (facultative)",
+      apiKeyHint: "Envoyée en \"Authorization: Bearer\". Laissez vide si la passerelle n'en demande pas (les autres en-têtes d'authentification vont dans En-têtes).",
+    },
     oidc: {
       advanced: "Configuration avancée",
       standard: "Standard d'API",
@@ -901,6 +906,7 @@ const fr = {
     aiReservedHeader: "Cet en-tête est défini par l'application et ne peut pas être remplacé.",
     aiDuplicateHeader: "Le même en-tête est présent deux fois.",
     aiInvalidHeaderValue: "La valeur d'un en-tête ne peut pas contenir de retour à la ligne.",
+    aiInvalidStandard: "Le standard d'API doit être OpenAI ou Anthropic.",
     aiModelRequired: "Un modèle est requis.",
     aiInvalidRole: "Rôle invalide.",
     aiEmptyMessage: "Veuillez saisir une question.",

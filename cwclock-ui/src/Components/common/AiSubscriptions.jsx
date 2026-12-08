@@ -55,7 +55,7 @@ const emptyForm = {
   model: "",
   baseUrl: "",
   maxTokens: "",
-  // litellm-oidc-pkjwt only
+  // litellm and litellm-oidc-pkjwt only
   standard: "openai",
   tokenUrl: "",
   credentials: "",
@@ -71,6 +71,9 @@ const emptyForm = {
 
 // The provider authenticating with OIDC + private_key_jwt instead of an API key.
 const OIDC_PROVIDER = "litellm-oidc-pkjwt";
+// The same gateway without OIDC (global/ai-instruct-4): a standard and an
+// optional API key sent as Bearer.
+const LITELLM_PROVIDER = "litellm";
 
 // hasAdvancedOidc: a stored connection with one of the optional OIDC settings
 // set, so the "Advanced configuration" panel opens instead of hiding it.
@@ -210,6 +213,7 @@ const AiSubscriptions = ({ token }) => {
 
   const selectedProvider = providers.find((p) => p.name === form.provider);
   const isOidc = form.provider === OIDC_PROVIDER;
+  const isLiteLLM = form.provider === LITELLM_PROVIDER;
   const credentialsKind = detectOidcCredentials(form.credentials);
   const standardOptions = [
     { value: "openai", label: "OpenAI" },
@@ -247,7 +251,7 @@ const AiSubscriptions = ({ token }) => {
       model: c.model || "",
       baseUrl: c.baseUrl || "",
       maxTokens: c.maxTokens ? String(c.maxTokens) : "",
-      standard: c.oidc?.standard || "openai",
+      standard: c.oidc?.standard || c.litellm?.standard || "openai",
       tokenUrl: c.oidc?.tokenUrl || "",
       credentials: "",
       clientId: c.oidc?.clientId || "",
@@ -278,7 +282,7 @@ const AiSubscriptions = ({ token }) => {
       setError(t("ai.pickProviderError"));
       return false;
     }
-    if (!isOidc && !editing && !form.token.trim()) {
+    if (!isOidc && !isLiteLLM && !editing && !form.token.trim()) {
       setError(t("ai.keyRequired"));
       return false;
     }
@@ -300,6 +304,7 @@ const AiSubscriptions = ({ token }) => {
       // a blank value keeps the stored one
       headers: form.headers.map((h) => ({ name: h.name.trim(), value: h.value })),
     };
+    if (isLiteLLM) payload.standard = form.standard || "openai";
     if (isOidc) {
       Object.assign(payload, {
         standard: form.standard || "openai",
@@ -431,7 +436,10 @@ const AiSubscriptions = ({ token }) => {
         list="ai-model-suggestions"
         value={form.model}
         onChange={(e) => setField("model", e.target.value)}
-        placeholder={selectedProvider?.defaultModel || t("ai.modelPlaceholder")}
+        placeholder={
+          selectedProvider?.defaultModel ||
+          (isOidc || isLiteLLM ? t("ai.modelRequiredPlaceholder") : t("ai.modelPlaceholder"))
+        }
       />
       <datalist id="ai-model-suggestions">
         {(selectedProvider?.models || []).map((m) => (
@@ -462,6 +470,18 @@ const AiSubscriptions = ({ token }) => {
         value={form.maxTokens}
         onChange={(e) => setField("maxTokens", e.target.value)}
         placeholder={t("ai.maxTokensPlaceholder")}
+      />
+    </div>
+  );
+  const standardField = (
+    <div className="cw-field">
+      <label className="cw-label">{t("ai.oidc.standard")}</label>
+      <SingleSelect
+        label={t("ai.oidc.standard")}
+        allLabel="OpenAI"
+        options={standardOptions}
+        value={form.standard}
+        onChange={(v) => setField("standard", v || "openai")}
       />
     </div>
   );
@@ -605,16 +625,7 @@ const AiSubscriptions = ({ token }) => {
               {/* Every optional OIDC setting: the credentials JSON usually carries
                   client_id, kid, password and scope already. */}
               <CollapsiblePanel title={t("ai.oidc.advanced")} open={advancedOpen} onToggle={setAdvancedOpen}>
-                <div className="cw-field">
-                  <label className="cw-label">{t("ai.oidc.standard")}</label>
-                  <SingleSelect
-                    label={t("ai.oidc.standard")}
-                    allLabel="OpenAI"
-                    options={standardOptions}
-                    value={form.standard}
-                    onChange={(v) => setField("standard", v || "openai")}
-                  />
-                </div>
+                {standardField}
                 <div className="cw-field">
                   <label className="cw-label">{t("ai.oidc.tokenUrl")}</label>
                   <input
@@ -671,6 +682,26 @@ const AiSubscriptions = ({ token }) => {
                 </div>
                 {maxTokensField}
               </CollapsiblePanel>
+            </>
+          ) : isLiteLLM ? (
+            <>
+              {modelField}
+              {baseUrlField}
+              <div className="cw-field">
+                <label className="cw-label">{t("ai.litellm.apiKey")}</label>
+                <input
+                  className="cw-input"
+                  type="password"
+                  autoComplete="off"
+                  value={form.token}
+                  onChange={(e) => setField("token", e.target.value)}
+                  placeholder={editing && editing.hasToken ? t("ai.keyLeaveBlank") : t("ai.litellm.apiKey")}
+                />
+                <p className={styles.intro}>{t("ai.litellm.apiKeyHint")}</p>
+              </div>
+              {standardField}
+              {maxTokensField}
+              {headersPanel}
             </>
           ) : (
             <>

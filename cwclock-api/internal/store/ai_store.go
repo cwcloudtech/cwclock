@@ -106,6 +106,9 @@ type aiConnectionData struct {
 	OIDC        *models.AIConnectionOIDC `json:"oidc,omitempty"`
 	Credentials string                   `json:"credentials,omitempty"`
 	P12Password string                   `json:"p12Password,omitempty"`
+	// litellm only (global/ai-instruct-4): the standard; its optional API key is
+	// the token.
+	LiteLLM *models.AIConnectionLiteLLM `json:"litellm,omitempty"`
 	// Optional extra headers (global/ai-instruct-2), values in clear like the
 	// token. Not omitempty: an update always writes the full list, so clearing
 	// it really clears it.
@@ -159,6 +162,7 @@ func scanAIConnection(row pgx.Row, withRole, withFormat bool) (models.AIConnecti
 	connection.Token = data.Token
 	connection.HasToken = strings.TrimSpace(data.Token) != ""
 	connection.OIDC = data.OIDC
+	connection.LiteLLM = data.LiteLLM
 	connection.Credentials = data.Credentials
 	connection.HasCredentials = strings.TrimSpace(data.Credentials) != ""
 	connection.P12Password = data.P12Password
@@ -253,6 +257,7 @@ func (s *AIStore) Create(ctx context.Context, ownerID string, connection models.
 		BaseURL: connection.BaseURL, Model: connection.Model,
 		MaxTokens: connection.MaxTokens, Token: connection.Token,
 		OIDC: connection.OIDC, Credentials: connection.Credentials, P12Password: connection.P12Password,
+		LiteLLM: connection.LiteLLM,
 		Headers: headersData(connection.Headers),
 	})
 	if err != nil {
@@ -271,7 +276,7 @@ func (s *AIStore) Update(ctx context.Context, id string, connection models.AICon
 	data, err := json.Marshal(aiConnectionData{
 		Name: connection.Name, Provider: connection.Provider,
 		BaseURL: connection.BaseURL, Model: connection.Model,
-		MaxTokens: connection.MaxTokens, OIDC: connection.OIDC,
+		MaxTokens: connection.MaxTokens, OIDC: connection.OIDC, LiteLLM: connection.LiteLLM,
 		Headers: headersData(connection.Headers),
 	})
 	if err != nil {

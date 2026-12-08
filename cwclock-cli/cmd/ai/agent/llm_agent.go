@@ -32,6 +32,8 @@ type LLMAgent struct {
 	standard string
 	oidc     *oidcAuth
 	oidcErr  error
+	// litellm only: why its settings are unusable (reported on the first prompt).
+	liteLLMErr error
 	// AI_PROVIDER_ADDITIONAL_HEADERS, and why it is invalid (reported on the
 	// first AI call).
 	extraHeaders    []extraHeader
@@ -48,6 +50,7 @@ func NewLLMAgent(serverURL string, modelName string, provider string) *LLMAgent 
 	standard := utils.EMPTY
 	var oidc *oidcAuth
 	var oidcErr error
+	var liteLLMErr error
 
 	switch providerName {
 	case "openrouter":
@@ -77,6 +80,14 @@ func NewLLMAgent(serverURL string, modelName string, provider string) *LLMAgent 
 		apiKey = config.GetCwcloudAPIKey()
 		defaultModel = "claude-sonnet"
 		providerName = "cwcloud"
+	case providerLiteLLM:
+		baseURL = oidcBaseURL(config.GetLiteLLMBaseURL())
+		apiKey = strings.TrimSpace(config.GetLiteLLMAPIKey())
+		defaultModel = config.GetLiteLLMModel()
+		standard, liteLLMErr = liteLLMStandard(config.GetLiteLLMStandard())
+		if liteLLMErr == nil && utils.IsBlank(config.GetLiteLLMBaseURL()) {
+			liteLLMErr = fmt.Errorf("litellm_base_url config is not set")
+		}
 	case providerLiteLLMOIDC:
 		baseURL = oidcBaseURL(config.GetLiteLLMOIDCBaseURL())
 		defaultModel = config.GetLiteLLMOIDCModel()
@@ -118,6 +129,7 @@ func NewLLMAgent(serverURL string, modelName string, provider string) *LLMAgent 
 		standard:        standard,
 		oidc:            oidc,
 		oidcErr:         oidcErr,
+		liteLLMErr:      liteLLMErr,
 		extraHeaders:    extraHeaders,
 		extraHeadersErr: extraHeadersErr,
 	}
@@ -353,6 +365,13 @@ func (agent *LLMAgent) ProcessConversationWithUsage(messages []AgentConversation
 		if utils.IsBlank(agent.modelName) {
 			return nil, fmt.Errorf("a model is required for provider %s (--model or litellm_oidc_pkjwt_model)", agent.provider)
 		}
+	} else if agent.provider == providerLiteLLM {
+		if agent.liteLLMErr != nil {
+			return nil, agent.liteLLMErr
+		}
+		if utils.IsBlank(agent.modelName) {
+			return nil, fmt.Errorf("a model is required for provider %s (--model or litellm_model)", agent.provider)
+		}
 	} else if utils.IsBlank(agent.apiKey) {
 		return nil, fmt.Errorf("LLM credentials are required for provider %s", agent.provider)
 	}
@@ -498,7 +517,7 @@ func (agent *LLMAgent) ProcessConversationWithUsage(messages []AgentConversation
 		result, err = agent.runGemini(ctx, effectiveMessages, maxTokens, geminiTools)
 	case "cwcloud":
 		result, err = agent.runCwcloud(ctx, effectiveMessages, maxTokens, cwcloudTools)
-	case providerLiteLLMOIDC:
+	case providerLiteLLMOIDC, providerLiteLLM:
 		if agent.standard == oidcStandardAnthropic {
 			result, err = agent.runAnthropic(ctx, effectiveMessages, maxTokens, claudeTools)
 		} else {
@@ -1296,8 +1315,12 @@ func (agent *LLMAgent) initializeMCPClient(ctx context.Context) error {
 
 // callClaude calls the Claude API
 func (agent *LLMAgent) callClaude(ctx context.Context, req ClaudeRequest) (*ClaudeResponse, error) {
-	if agent.oidc == nil && utils.IsBlank(agent.apiKey) {
+	if agent.oidc == nil && agent.provider != providerLiteLLM && utils.IsBlank(agent.apiKey) {
 		return nil, fmt.Errorf("anthropic_api_key config is not set")
+	}
+	apiKeyHeader := func(r *http.Request) { r.Header.Set("x-api-key", agent.apiKey) }
+	if agent.provider == providerLiteLLM {
+		apiKeyHeader = agent.liteLLMAuth
 	}
 
 	reqBody, err := json.Marshal(req)
@@ -1307,7 +1330,7 @@ func (agent *LLMAgent) callClaude(ctx context.Context, req ClaudeRequest) (*Clau
 
 	httpResp, err := agent.postProvider(ctx, agent.providerBaseUrl+"/messages", reqBody,
 		map[string]string{"anthropic-version": "2023-06-01"},
-		func(r *http.Request) { r.Header.Set("x-api-key", agent.apiKey) })
+		apiKeyHeader)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call Claude: %w", err)
 	}
@@ -1319,7 +1342,7 @@ func (agent *LLMAgent) callClaude(ctx context.Context, req ClaudeRequest) (*Clau
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Claude API error: %s", string(body))
+		return nil, fmt.Errorf("Claude API error: %s", agent.maskSecrets(string(body)))
 	}
 
 	var response ClaudeResponse
@@ -1341,12 +1364,15 @@ func (agent *LLMAgent) callOpenAI(ctx context.Context, req OpenAIChatCompletionR
 	}
 
 	endpoint := agent.providerBaseUrl + "/chat/completions"
-	if agent.oidc == nil && utils.IsBlank(agent.apiKey) {
+	if agent.oidc == nil && agent.provider != providerLiteLLM && utils.IsBlank(agent.apiKey) {
 		return nil, fmt.Errorf("api key config is not set")
 	}
+	apiKeyHeader := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+agent.apiKey) }
+	if agent.provider == providerLiteLLM {
+		apiKeyHeader = agent.liteLLMAuth
+	}
 
-	httpResp, err := agent.postProvider(ctx, endpoint, reqBody, nil,
-		func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+agent.apiKey) })
+	httpResp, err := agent.postProvider(ctx, endpoint, reqBody, nil, apiKeyHeader)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call OpenAI API: %w", err)
 	}
@@ -1358,7 +1384,7 @@ func (agent *LLMAgent) callOpenAI(ctx context.Context, req OpenAIChatCompletionR
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("OpenAI API error: %s", string(body))
+		return nil, fmt.Errorf("OpenAI API error: %s", agent.maskSecrets(string(body)))
 	}
 
 	var response OpenAIChatCompletionResponse

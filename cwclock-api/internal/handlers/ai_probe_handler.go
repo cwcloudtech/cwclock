@@ -81,7 +81,7 @@ func (h *AIHandler) probe(w http.ResponseWriter, r *http.Request, provider model
 			connection.P12Password = stored.P12Password
 		}
 	}
-	if !connection.IsOIDC() && strings.TrimSpace(connection.Token) == "" {
+	if !connection.IsOIDC() && !connection.IsLiteLLM() && strings.TrimSpace(connection.Token) == "" {
 		writeError(w, http.StatusBadRequest, "A key is required", codeAIKeyRequired)
 		return
 	}

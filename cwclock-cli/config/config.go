@@ -116,6 +116,26 @@ func GetCwcloudAPIKey() string {
 	return GetConfigValue("cwcloud_api_key", utils.EMPTY)
 }
 
+// litellm is the same AI gateway as litellm-oidc-pkjwt without the OIDC
+// authentication (global/ai-instruct-4): standard is openai (default) or
+// anthropic, base URL and model are required, the API key is optional (sent
+// as "Authorization: Bearer" when set, no Authorization header otherwise).
+func GetLiteLLMStandard() string {
+	return GetConfigValue("litellm_standard", "openai")
+}
+
+func GetLiteLLMBaseURL() string {
+	return GetConfigValue("litellm_base_url", utils.EMPTY)
+}
+
+func GetLiteLLMAPIKey() string {
+	return GetConfigValue("litellm_api_key", utils.EMPTY)
+}
+
+func GetLiteLLMModel() string {
+	return GetConfigValue("litellm_model", utils.EMPTY)
+}
+
 // litellm-oidc-pkjwt is an AI gateway (typically LiteLLM) behind an OIDC
 // authorization server: a Bearer access token obtained with the client
 // credentials grant and a private_key_jwt assertion. standard is openai or

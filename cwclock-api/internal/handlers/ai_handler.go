@@ -40,6 +40,8 @@ const (
 	codeAIOIDCCredentials = "errors.aiInvalidOidcCredentials"
 	codeAITokenURL        = "errors.aiInvalidTokenUrl"
 	codeAIModelRequired   = "errors.aiModelRequired"
+	// litellm (global/ai-instruct-4): a standard other than openai / anthropic.
+	codeAIStandard = "errors.aiInvalidStandard"
 	// Optional extra headers (global/ai-instruct-2), one code per refusal.
 	codeAIHeadersTooMany  = "errors.aiHeadersTooMany"
 	codeAIHeaderName      = "errors.aiInvalidHeaderName"
@@ -132,6 +134,7 @@ type aiConnectionPayload struct {
 	Model     string `json:"model"`
 	MaxTokens int    `json:"maxTokens"`
 	Token     string `json:"token"`
+	// Standard is litellm and litellm-oidc-pkjwt only (openai | anthropic).
 	// litellm-oidc-pkjwt only. Credentials (a credentials JSON, or a PKCS#12
 	// bundle in base64, or a PEM private key; auto-detected) and P12Password
 	// are write-only: blank on update keeps the stored value.
@@ -217,9 +220,38 @@ func (h *AIHandler) normalizeWith(w http.ResponseWriter, provider models.AIProvi
 		return models.AIConnection{}, false
 	}
 	connection.Headers = headers
-	if provider.Format == models.AIFormatLiteLLMOIDC {
+	switch provider.Format {
+	case models.AIFormatLiteLLMOIDC:
 		return h.normalizeOIDC(w, p, stored, connection)
+	case models.AIFormatLiteLLM:
+		return normalizeLiteLLM(w, p, stored, connection)
 	}
+	return connection, true
+}
+
+// normalizeLiteLLM checks the plain litellm settings (global/ai-instruct-4): a
+// standard (openai by default, absent on an update keeps the stored one, any
+// other value refused) and a model. The base URL has no default, so the
+// generic check already refused a blank one. The API key is optional: blank on
+// create means none, blank on update keeps the stored one.
+func normalizeLiteLLM(w http.ResponseWriter, p aiConnectionPayload, stored *models.AIConnection,
+	connection models.AIConnection) (models.AIConnection, bool) {
+	standard := strings.ToLower(strings.TrimSpace(p.Standard))
+	if standard == "" {
+		standard = models.AIStandardOpenAI
+		if stored != nil && stored.LiteLLM != nil {
+			standard = stored.LiteLLMStandard()
+		}
+	}
+	if !models.IsValidAIStandard(standard) {
+		writeError(w, http.StatusBadRequest, "The standard must be openai or anthropic", codeAIStandard)
+		return models.AIConnection{}, false
+	}
+	if connection.Model == "" {
+		writeError(w, http.StatusBadRequest, "A model is required", codeAIModelRequired)
+		return models.AIConnection{}, false
+	}
+	connection.LiteLLM = &models.AIConnectionLiteLLM{Standard: standard}
 	return connection, true
 }
 
@@ -379,7 +411,7 @@ func (h *AIHandler) Create(rw http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !connection.IsOIDC() && strings.TrimSpace(connection.Token) == "" {
+	if !connection.IsOIDC() && !connection.IsLiteLLM() && strings.TrimSpace(connection.Token) == "" {
 		writeError(w, http.StatusBadRequest, "A key is required", codeAIKeyRequired)
 		return
 	}

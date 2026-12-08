@@ -220,6 +220,8 @@ func (c *Client) Ask(ctx context.Context, connection models.AIConnection, reques
 		return c.askCWCloud(ctx, connection, model, request)
 	case models.AIFormatLiteLLMOIDC:
 		return c.askOIDC(ctx, connection, model, request)
+	case models.AIFormatLiteLLM:
+		return c.askLiteLLM(ctx, connection, model, request)
 	default:
 		return c.askOpenAI(ctx, connection, model, request, map[string]string{
 			"Authorization": "Bearer " + connection.Token,
