@@ -42,7 +42,7 @@ type LLMAgent struct {
 
 // NewLLMAgent creates a new LLM agent connected to an MCP server
 func NewLLMAgent(serverURL string, modelName string, provider string) *LLMAgent {
-	providerName := strings.ToLower(strings.TrimSpace(provider))
+	providerName := normalizeProviderName(provider)
 
 	baseURL := utils.EMPTY
 	apiKey := utils.EMPTY
@@ -1429,4 +1429,11 @@ func (agent *LLMAgent) callTool(ctx context.Context, toolName string, args map[s
 	}
 
 	return strings.Join(output, "\n"), nil
+}
+
+// normalizeProviderName lowercases and trims a provider name, reading "_" as
+// "-": litellm_oidc_pkjwt (spelled like its environment variables) is the
+// litellm-oidc-pkjwt provider.
+func normalizeProviderName(provider string) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(provider)), "_", "-")
 }
