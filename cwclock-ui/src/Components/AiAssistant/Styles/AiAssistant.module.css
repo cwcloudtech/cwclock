@@ -254,6 +254,13 @@
   border: 1px solid var(--cw-danger);
 }
 
+/* Troubleshooting + "Request to reproduce" consoles of a failed prompt
+   (global/ai-instruct-5): full bubble width, theme colors of their own. */
+.errorConsoles {
+  min-width: min(560px, 70vw);
+  color: var(--cw-text);
+}
+
 /* composer */
 .composer {
   display: flex;

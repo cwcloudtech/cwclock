@@ -521,7 +521,7 @@ func (c *Client) askOIDC(ctx context.Context, connection models.AIConnection,
 	}
 
 	for attempt := 0; ; attempt++ {
-		token, err := entry.get(ctx, c.http)
+		token, err := entry.get(ctx, c.httpFor(ctx))
 		if err != nil {
 			return Response{}, err
 		}

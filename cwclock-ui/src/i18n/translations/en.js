@@ -801,6 +801,8 @@ const en = {
       tokenRequest: "The OIDC token request failed: here is the token request (the signed assertion is valid 5 minutes).",
       bearerExpires: "The Bearer is in clear and expires on {{date}}.",
       placeholders: "Replace <API key> and <value of ...> with your own values (they are write-only and never shown).",
+      masked: "Every key and secret is replaced by *******: put your own values back before running it.",
+      chatTokenRequest: "The OIDC token request failed: here is the token request.",
     },
     deleteTitle: "Delete subscription",
     deleteBody: 'Delete "{{name}}"? Anyone it was shared with will lose access.',

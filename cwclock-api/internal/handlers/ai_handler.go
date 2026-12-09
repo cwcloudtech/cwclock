@@ -858,10 +858,13 @@ func (h *AIHandler) chatAnswer(w http.ResponseWriter, r *http.Request, userID, c
 func (h *AIHandler) agentLoop(w http.ResponseWriter, r *http.Request, connection models.AIConnection,
 	request ai.Request, apiKey string) (ai.Response, bool) {
 	request.Tools = h.aiTools()
+	// The provider calls are traced so a failure can hand the caller the
+	// request to reproduce (global/ai-instruct-5).
+	ctx, trace := ai.WithTrace(r.Context())
 	for round := 0; round < maxToolRounds; round++ {
-		answer, err := h.client.Ask(r.Context(), connection, request)
+		answer, err := h.client.Ask(ctx, connection, request)
 		if err != nil {
-			h.writeProviderError(w, connection, err)
+			h.writeProviderError(w, connection, err, trace, apiKey)
 			return ai.Response{}, false
 		}
 		if len(answer.ToolCalls) == 0 {
@@ -881,27 +884,67 @@ func (h *AIHandler) agentLoop(w http.ResponseWriter, r *http.Request, connection
 	// Rounds exhausted: one last call with the tools withheld, so the model must turn
 	// what it has gathered into an answer rather than keep searching.
 	request.Tools = nil
-	answer, err := h.client.Ask(r.Context(), connection, request)
+	answer, err := h.client.Ask(ctx, connection, request)
 	if err != nil {
-		h.writeProviderError(w, connection, err)
+		h.writeProviderError(w, connection, err, trace, apiKey)
 		return ai.Response{}, false
 	}
 	return answer, true
 }
 
 // writeProviderError maps a provider-call failure to the code the clients translate.
-func (h *AIHandler) writeProviderError(w http.ResponseWriter, connection models.AIConnection, err error) {
+// An upstream failure (the provider or its OIDC token endpoint answered an error,
+// or could not be reached) also hands the caller the request to reproduce, built
+// from trace with every secret masked — apiKey (the prompt's ai-agent-* tool key)
+// included (global/ai-instruct-5). It goes in the response only: the log line and
+// the [ERROR] alert keep the masked cause alone.
+func (h *AIHandler) writeProviderError(w http.ResponseWriter, connection models.AIConnection, err error,
+	trace *ai.Trace, apiKey string) {
 	var refused ai.ErrRefused
 	switch {
 	case errors.Is(err, ai.ErrNotConfigured):
 		writeError(w, http.StatusPreconditionRequired, "Add an AI subscription first", codeAINotConfigured)
 	case errors.As(err, &refused):
 		slog.Error("ai: the provider refused", "provider", connection.Provider, "model", connection.Model, "err", err)
-		writeError(w, http.StatusBadGateway, "The AI provider refused the request: "+refused.Detail, codeAIRefused)
+		request, tokenRequest := trace.Failed(connection, apiKey)
+		writeUpstreamError(w, http.StatusBadGateway, "The AI provider refused the request: "+refused.Detail, codeAIRefused,
+			request, tokenRequest)
 	default:
-		slog.Error("ai: the provider could not be reached", "provider", connection.Provider, "err", err)
-		writeError(w, http.StatusBadGateway, "The AI provider could not be reached", codeAIUpstream)
+		slog.Error("ai: the provider could not be reached", "provider", connection.Provider,
+			"err", ai.MaskSecrets(err.Error(), connection))
+		request, tokenRequest := trace.Failed(connection, apiKey)
+		writeUpstreamError(w, http.StatusBadGateway, "The AI provider could not be reached", codeAIUpstream,
+			request, tokenRequest)
 	}
+}
+
+// upstreamErrorBody is errorBody plus the request to reproduce of a failed
+// chat prompt (global/ai-instruct-5).
+type upstreamErrorBody struct {
+	Message      string               `json:"message"`
+	I18nCode     string               `json:"i18n_code,omitempty"`
+	Request      *ai.ReproduceRequest `json:"request,omitempty"`
+	TokenRequest *ai.ReproduceRequest `json:"token_request,omitempty"`
+}
+
+// writeUpstreamError is writeError for a chat prompt the provider failed: the
+// 5xx rule holds (generic message, the cause reported to the [ERROR] alert
+// only), and the masked request to reproduce rides along — the one field a
+// 5xx carries on purpose: it is the caller's own prompt, every secret masked,
+// and never reaches the alert nor a log.
+func writeUpstreamError(w http.ResponseWriter, status int, message, i18nCode string,
+	request, tokenRequest *ai.ReproduceRequest) {
+	if request == nil && tokenRequest == nil {
+		writeError(w, status, message, i18nCode)
+		return
+	}
+	if status >= http.StatusInternalServerError {
+		if reporter, ok := w.(middleware.ServerErrorReporter); ok {
+			reporter.ReportServerError(message)
+		}
+		message = genericServerMessage
+	}
+	writeJSON(w, status, upstreamErrorBody{Message: message, I18nCode: i18nCode, Request: request, TokenRequest: tokenRequest})
 }
 
 // --- account context ---

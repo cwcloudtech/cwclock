@@ -749,7 +749,7 @@ func (c *Client) askCWCloud(ctx context.Context, connection models.AIConnection,
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("X-Auth-Token", connection.Token)
 
-	resp, err := c.http.Do(req)
+	resp, err := c.httpFor(ctx).Do(req)
 	if err != nil {
 		return Response{}, err
 	}
@@ -876,7 +876,7 @@ func (c *Client) call(ctx context.Context, connection models.AIConnection, path 
 		req.Header.Set(name, value)
 	}
 
-	resp, err := c.http.Do(req)
+	resp, err := c.httpFor(ctx).Do(req)
 	if err != nil {
 		return err
 	}

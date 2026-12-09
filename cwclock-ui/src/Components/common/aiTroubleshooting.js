@@ -82,3 +82,43 @@ export const reproduceText = (result, t) => {
   out.push("", "# curl", curlOf(request), "", "# Postman", rawOf(request));
   return out.join("\n").trim();
 };
+
+// --- failed chat prompt (global/ai-instruct-5) ---
+
+// chatFailedRequest is the request of a failed chat prompt to reproduce: the
+// OIDC token request when that call failed, else the model request; null when
+// the error carries none (not the provider's failure).
+const chatFailedRequest = (data) => data?.token_request || data?.request || null;
+
+// chatConsoleText is the troubleshooting console of a chat prompt the AI
+// provider failed: our HTTP code, the provider endpoint, the step, the cid and
+// the answer (without the request, shown in its own console).
+export const chatConsoleText = (err, t) => {
+  const data = err?.response?.data;
+  const request = chatFailedRequest(data);
+  if (!request) return "";
+  const rest = { ...data };
+  delete rest.request;
+  delete rest.token_request;
+  return lines(
+    [
+      [t("ai.console.httpCode"), err.response.status],
+      [t("ai.console.endpoint"), request.url],
+      [t("ai.console.step"), t(`ai.console.steps.${data.token_request ? "token" : "model"}`)],
+      ["Cid", err.response.headers?.["x-cid"]],
+    ],
+    prettyBody(rest)
+  );
+};
+
+// chatReproduceText is the "Request to reproduce" console of a failed chat
+// prompt: curl, then raw for Postman, every key and secret as *******.
+export const chatReproduceText = (err, t) => {
+  const data = err?.response?.data;
+  const request = chatFailedRequest(data);
+  if (!request) return "";
+  const out = [];
+  if (data.token_request) out.push(`# ${t("ai.console.chatTokenRequest")}`);
+  out.push(`# ${t("ai.console.masked")}`, "", "# curl", curlOf(request), "", "# Postman", rawOf(request));
+  return out.join("\n").trim();
+};

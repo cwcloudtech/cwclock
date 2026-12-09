@@ -802,6 +802,8 @@ const fr = {
       tokenRequest: "La requête du jeton OIDC a échoué : voici la requête du jeton (l'assertion signée est valable 5 minutes).",
       bearerExpires: "Le Bearer est en clair et expire le {{date}}.",
       placeholders: "Remplacez <API key> et <value of ...> par vos propres valeurs (elles ne sont jamais réaffichées).",
+      masked: "Chaque clé et chaque secret sont remplacés par ******* : remettez vos propres valeurs avant de l'exécuter.",
+      chatTokenRequest: "La requête du jeton OIDC a échoué : voici la requête du jeton.",
     },
     deleteTitle: "Supprimer l'abonnement",
     deleteBody: 'Supprimer « {{name}} » ? Les personnes avec qui il a été partagé perdront l\'accès.',

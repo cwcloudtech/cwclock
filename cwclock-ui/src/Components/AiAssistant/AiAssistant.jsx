@@ -10,6 +10,8 @@ import ConfirmModal from "../common/ConfirmModal";
 import Modal from "../common/Modal";
 import Button from "../common/Button";
 import { cwcloudSignupUrl } from "../common/cwcloudConsole";
+import TroubleshootingConsole from "../common/TroubleshootingConsole";
+import { chatConsoleText, chatReproduceText } from "../common/aiTroubleshooting";
 import {
   listConnectionsApi,
   listConversationsApi,
@@ -166,7 +168,12 @@ const AiAssistant = ({ onOpenAiSubscriptions }) => {
       }
       const message = apiErrorMessage(err, locale);
       toast.error(message, toastOptions);
-      setMessages((prev) => [...prev, { role: "error", content: message }]);
+      // A prompt the AI provider failed also carries the request to reproduce
+      // (global/ai-instruct-5): two consoles under the error.
+      setMessages((prev) => [
+        ...prev,
+        { role: "error", content: message, console: chatConsoleText(err, t), reproduce: chatReproduceText(err, t) },
+      ]);
     }
   };
 
@@ -326,6 +333,19 @@ const AiAssistant = ({ onOpenAiSubscriptions }) => {
                       </p>
                     );
                   })()}
+                </>
+              ) : m.role === "error" && m.reproduce ? (
+                <>
+                  <span>{m.content}</span>
+                  <div className={styles.errorConsoles}>
+                    <TroubleshootingConsole title={t("ai.console.title")} text={m.console} />
+                    <TroubleshootingConsole
+                      title={t("ai.console.reproduce")}
+                      text={m.reproduce}
+                      variant="info"
+                      defaultOpen={false}
+                    />
+                  </div>
                 </>
               ) : (
                 <span>{m.content}</span>
