@@ -5,11 +5,11 @@
 class Cwclock < Formula
   desc ""
   homepage "https://gitlab.cwcloud.tech/oss/cwclock"
-  version "1.16.2"
+  version "1.16.3"
 
   on_macos do
-    url "https://gitlab.cwcloud.tech/oss/cwclock/-/releases/v1.16.2/downloads/cwclock_1.16.2_darwin_all.tar.gz"
-    sha256 "18a38b84e70185f7f1c4bc23e871e195679bd2f93c3ef814e7c868a57202b8f7"
+    url "https://gitlab.cwcloud.tech/oss/cwclock/-/releases/v1.16.3/downloads/cwclock_1.16.3_darwin_all.tar.gz"
+    sha256 "0a16f17a6119b599faa46ba8aef5a06dbb986fe5dee13f0a462e3996fab28405"
 
     define_method(:install) do
       bin.install "cwclock"
@@ -18,15 +18,15 @@ class Cwclock < Formula
 
   on_linux do
     if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
-      url "https://gitlab.cwcloud.tech/oss/cwclock/-/releases/v1.16.2/downloads/cwclock_1.16.2_linux_amd64.tar.gz"
-      sha256 "b23012c886e6514e553222d65af45bd436d9b0781323967f6752440896cb080e"
+      url "https://gitlab.cwcloud.tech/oss/cwclock/-/releases/v1.16.3/downloads/cwclock_1.16.3_linux_amd64.tar.gz"
+      sha256 "9fb39121b85d802b9d41c88cdc4d66ab7969e9a6189cb44dbfc5880a43469167"
       define_method(:install) do
         bin.install "cwclock"
       end
     end
     if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
-      url "https://gitlab.cwcloud.tech/oss/cwclock/-/releases/v1.16.2/downloads/cwclock_1.16.2_linux_arm64.tar.gz"
-      sha256 "7f41f9c3606bd5bbe93e5e2a7ea1450f781fae393e6210a5ddd22a35208d637b"
+      url "https://gitlab.cwcloud.tech/oss/cwclock/-/releases/v1.16.3/downloads/cwclock_1.16.3_linux_arm64.tar.gz"
+      sha256 "400bd86c06cb3df38d97f5742b30eb09759ed13c71c0f486fcc64b0215a3719b"
       define_method(:install) do
         bin.install "cwclock"
       end
