@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"cwclock/config"
 	"cwclock/utils"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -36,7 +37,15 @@ var AgentCmd = &cobra.Command{
 
 		result, err := agent.ProcessPrompt(promptText)
 		if err != nil {
-			return fmt.Errorf("failed to process prompt: %w", err)
+			err = fmt.Errorf("failed to process prompt: %w", err)
+			var failure *ProviderError
+			if errors.As(err, &failure) {
+				// The error first, then the troubleshooting details (stderr).
+				cmd.SilenceErrors, cmd.SilenceUsage = true, true
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				fmt.Fprint(os.Stderr, FormatProviderError(failure))
+			}
+			return err
 		}
 
 		fmt.Println(result)
@@ -62,6 +71,10 @@ func runInteractiveMode(agent *LLMAgent, initialPrompt string) error {
 		result, err := agent.ProcessPrompt(prompt)
 		if err != nil {
 			fmt.Printf("Error: %v\n", err)
+			var failure *ProviderError
+			if errors.As(err, &failure) {
+				fmt.Fprint(os.Stderr, FormatProviderError(failure))
+			}
 			return
 		}
 		fmt.Println(result)

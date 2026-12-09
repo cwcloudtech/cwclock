@@ -38,19 +38,3 @@ func (agent *LLMAgent) liteLLMAuth(req *http.Request) {
 		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(agent.apiKey))
 	}
 }
-
-// maskSecrets hides the API key and the extra header values in a provider's
-// answer before it travels into an error.
-func (agent *LLMAgent) maskSecrets(text string) string {
-	secrets := []string{agent.apiKey}
-	for _, header := range agent.extraHeaders {
-		secrets = append(secrets, header.value)
-	}
-	for _, secret := range secrets {
-		if len(strings.TrimSpace(secret)) < 4 {
-			continue
-		}
-		text = strings.ReplaceAll(text, strings.TrimSpace(secret), "***")
-	}
-	return text
-}

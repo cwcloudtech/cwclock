@@ -1212,7 +1212,7 @@ func (agent *LLMAgent) callCwcloud(ctx context.Context, req CwcloudRequest) (*Cw
 
 	httpResp, err := agent.httpClient.Do(httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("failed to call CWCloud API: %w", err)
+		return nil, fmt.Errorf("failed to call CWCloud API: %w", agent.modelFailure(httpReq, reqBody, 0, nil, err, utils.EMPTY))
 	}
 	defer httpResp.Body.Close()
 
@@ -1235,7 +1235,9 @@ func (agent *LLMAgent) callCwcloud(ctx context.Context, req CwcloudRequest) (*Cw
 		if utils.IsBlank(detail) {
 			detail = string(body)
 		}
-		return nil, fmt.Errorf("CWCloud API error: %s", detail)
+		failure := agent.modelFailure(httpReq, reqBody, httpResp.StatusCode, body, nil, utils.EMPTY)
+		failure.Message = "CWCloud API error: " + maskBody(detail, agent.secretsOf(httpReq.Header))
+		return nil, failure
 	}
 
 	return &response, nil
@@ -1261,7 +1263,7 @@ func (agent *LLMAgent) callGemini(ctx context.Context, req GeminiGenerateContent
 
 	httpResp, err := agent.httpClient.Do(httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("failed to call Gemini API: %w", err)
+		return nil, fmt.Errorf("failed to call Gemini API: %w", agent.modelFailure(httpReq, reqBody, 0, nil, err, utils.EMPTY))
 	}
 	defer httpResp.Body.Close()
 
@@ -1271,7 +1273,7 @@ func (agent *LLMAgent) callGemini(ctx context.Context, req GeminiGenerateContent
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Gemini API error: %s", string(body))
+		return nil, agent.modelFailure(httpReq, reqBody, httpResp.StatusCode, body, nil, "Gemini API error")
 	}
 
 	var response GeminiGenerateContentResponse
@@ -1328,7 +1330,7 @@ func (agent *LLMAgent) callClaude(ctx context.Context, req ClaudeRequest) (*Clau
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	httpResp, err := agent.postProvider(ctx, agent.providerBaseUrl+"/messages", reqBody,
+	httpResp, sent, err := agent.postProvider(ctx, agent.providerBaseUrl+"/messages", reqBody,
 		map[string]string{"anthropic-version": "2023-06-01"},
 		apiKeyHeader)
 	if err != nil {
@@ -1342,7 +1344,7 @@ func (agent *LLMAgent) callClaude(ctx context.Context, req ClaudeRequest) (*Clau
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Claude API error: %s", agent.maskSecrets(string(body)))
+		return nil, agent.modelFailure(sent, reqBody, httpResp.StatusCode, body, nil, "Claude API error")
 	}
 
 	var response ClaudeResponse
@@ -1351,7 +1353,7 @@ func (agent *LLMAgent) callClaude(ctx context.Context, req ClaudeRequest) (*Clau
 	}
 
 	if response.Error != nil {
-		return nil, fmt.Errorf("Claude error: %s", response.Error.Message)
+		return nil, agent.modelFailure(sent, reqBody, httpResp.StatusCode, body, nil, "Claude error")
 	}
 
 	return &response, nil
@@ -1372,7 +1374,7 @@ func (agent *LLMAgent) callOpenAI(ctx context.Context, req OpenAIChatCompletionR
 		apiKeyHeader = agent.liteLLMAuth
 	}
 
-	httpResp, err := agent.postProvider(ctx, endpoint, reqBody, nil, apiKeyHeader)
+	httpResp, sent, err := agent.postProvider(ctx, endpoint, reqBody, nil, apiKeyHeader)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call OpenAI API: %w", err)
 	}
@@ -1384,7 +1386,7 @@ func (agent *LLMAgent) callOpenAI(ctx context.Context, req OpenAIChatCompletionR
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("OpenAI API error: %s", agent.maskSecrets(string(body)))
+		return nil, agent.modelFailure(sent, reqBody, httpResp.StatusCode, body, nil, "OpenAI API error")
 	}
 
 	var response OpenAIChatCompletionResponse
@@ -1392,7 +1394,7 @@ func (agent *LLMAgent) callOpenAI(ctx context.Context, req OpenAIChatCompletionR
 		return nil, fmt.Errorf("failed to parse OpenAI response: %w", err)
 	}
 	if response.Error != nil {
-		return nil, fmt.Errorf("OpenAI error: %s", response.Error.Message)
+		return nil, agent.modelFailure(sent, reqBody, httpResp.StatusCode, body, nil, "OpenAI error")
 	}
 
 	return &response, nil
@@ -1436,4 +1438,49 @@ func (agent *LLMAgent) callTool(ctx context.Context, toolName string, args map[s
 // litellm-oidc-pkjwt provider.
 func normalizeProviderName(provider string) string {
 	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(provider)), "_", "-")
+}
+
+// --- troubleshooting details (global/ai-instruct-6) ---
+
+// secretsOf is every secret to mask in the details of a request sent with
+// header: the API key, the additional headers' values and the credentials of
+// header's secret headers (the Bearer token / signed JWT sent).
+func (agent *LLMAgent) secretsOf(header http.Header) []string {
+	known := []string{agent.apiKey}
+	for _, extra := range agent.extraHeaders {
+		known = append(known, extra.value)
+	}
+	return collectSecrets(header, known...)
+}
+
+// modelFailure is the *ProviderError of a model call: req (as sent) with its
+// body, the provider's status and answer, or cause on a network error (status
+// 0). The message is prefix + ": " + the masked answer, or the masked network
+// error without a prefix.
+func (agent *LLMAgent) modelFailure(req *http.Request, body []byte, status int, answer []byte,
+	cause error, prefix string) *ProviderError {
+	secrets := agent.secretsOf(req.Header)
+	names := make([]string, 0, len(agent.extraHeaders))
+	for _, extra := range agent.extraHeaders {
+		names = append(names, extra.name)
+	}
+	failure := &ProviderError{
+		HTTPCode: status,
+		Endpoint: maskText(maskURL(req.URL.String()), secrets),
+		Step:     StepModel,
+		Request:  maskRequest(req.Method, req.URL.String(), req.Header, body, false, names, secrets),
+		cause:    cause,
+	}
+	if cause != nil {
+		failure.HTTPCode = 0
+		failure.Body = maskBody(cause.Error(), secrets)
+		failure.Message = failure.Body
+	} else {
+		failure.Body = maskBody(string(answer), secrets)
+		failure.Message = failure.Body
+	}
+	if utils.IsNotBlank(prefix) {
+		failure.Message = prefix + ": " + failure.Message
+	}
+	return failure
 }

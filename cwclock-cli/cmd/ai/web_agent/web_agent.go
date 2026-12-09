@@ -6,6 +6,7 @@ import (
 	"cwclock/config"
 	"cwclock/utils"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -41,6 +42,36 @@ type webAgentResponse struct {
 	Status  string                 `json:"status"`
 	Message string                 `json:"message"`
 	Usage   map[string]interface{} `json:"usage"`
+}
+
+// webAgentProviderError is the answer to a failed AI provider call
+// (global/ai-instruct-6): 502 with the external adapter's status / message /
+// usage plus the troubleshooting details — the provider's side (upstream) and
+// the request that failed (request, or token_request for the OIDC token
+// call), every secret masked as *******.
+type webAgentProviderError struct {
+	Status       string                  `json:"status"`
+	Message      string                  `json:"message"`
+	Usage        map[string]interface{}  `json:"usage"`
+	Upstream     agent.Upstream          `json:"upstream"`
+	Request      *agent.ReproduceRequest `json:"request,omitempty"`
+	TokenRequest *agent.ReproduceRequest `json:"token_request,omitempty"`
+}
+
+func writeProviderError(w http.ResponseWriter, err error, failure *agent.ProviderError) {
+	body := webAgentProviderError{
+		Status:   "ko",
+		Message:  err.Error(),
+		Usage:    map[string]interface{}{},
+		Upstream: failure.Upstream(),
+	}
+	if failure.TokenRequest != nil {
+		body.TokenRequest = failure.TokenRequest
+	} else {
+		body.Request = failure.Request
+	}
+	w.WriteHeader(http.StatusBadGateway)
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 type gitLabProject struct {
@@ -119,7 +150,12 @@ func init() {
 	WebAgentCmd.Flags().StringVar(&provider, "provider", config.GetDefaultAiProvider(), "LLM provider: openrouter, openai, google, deepseek, anthropic, mistral, cwcloud, litellm or litellm-oidc-pkjwt")
 }
 
-func handleWebAgentRequest(w http.ResponseWriter, r *http.Request, llmAgent *agent.LLMAgent) {
+// conversationProcessor is what the web agent asks (the LLM agent).
+type conversationProcessor interface {
+	ProcessConversationWithUsage([]agent.AgentConversationMessage, agent.AgentSettings) (*agent.ConversationResult, error)
+}
+
+func handleWebAgentRequest(w http.ResponseWriter, r *http.Request, llmAgent conversationProcessor) {
 	w.Header().Set("Content-Type", "application/json")
 
 	if r.Method != http.MethodPost {
@@ -173,6 +209,11 @@ func handleWebAgentRequest(w http.ResponseWriter, r *http.Request, llmAgent *age
 
 	result, err := llmAgent.ProcessConversationWithUsage(messages, agent.AgentSettings{MaxTokens: req.Settings.MaxTokens})
 	if err != nil {
+		var failure *agent.ProviderError
+		if errors.As(err, &failure) {
+			writeProviderError(w, err, failure)
+			return
+		}
 		w.WriteHeader(http.StatusInternalServerError)
 		_ = json.NewEncoder(w).Encode(webAgentResponse{
 			Status:  "error",

@@ -35,6 +35,8 @@ import (
 	"sync"
 	"time"
 
+	"cwclock/utils"
+
 	"software.sslmate.com/src/go-pkcs12"
 )
 
@@ -356,14 +358,27 @@ func (a *oidcAuth) accessToken(ctx context.Context, client *http.Client) (string
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
+	formBody := []byte(form.Encode())
+	tokenFailure := func(status int, answer string, cause error, message string) *ProviderError {
+		secrets := collectSecrets(req.Header, assertion)
+		return &ProviderError{
+			Message:      maskBody(message, secrets),
+			HTTPCode:     status,
+			Endpoint:     maskText(maskURL(a.tokenURL), secrets),
+			Step:         StepToken,
+			Body:         maskBody(answer, secrets),
+			TokenRequest: maskRequest(req.Method, req.URL.String(), req.Header, formBody, true, nil, secrets),
+			cause:        cause,
+		}
+	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("OIDC token request failed: %w", err)
+		return "", tokenFailure(0, err.Error(), err, "OIDC token request failed: "+err.Error())
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return "", err
+		return "", tokenFailure(resp.StatusCode, err.Error(), err, "OIDC token response could not be read: "+err.Error())
 	}
 	var body struct {
 		AccessToken      string          `json:"access_token"`
@@ -377,7 +392,8 @@ func (a *oidcAuth) accessToken(ctx context.Context, client *http.Client) (string
 		if body.Error != "" {
 			detail = strings.TrimSpace(body.Error + ": " + body.ErrorDescription)
 		}
-		return "", fmt.Errorf("OIDC token endpoint error (http %d): %s", resp.StatusCode, detail)
+		return "", tokenFailure(resp.StatusCode, string(raw), nil,
+			fmt.Sprintf("OIDC token endpoint error (http %d): %s", resp.StatusCode, detail))
 	}
 	expiresIn, _ := strconv.ParseInt(strings.Trim(string(body.ExpiresIn), `"`), 10, 64)
 	if expiresIn <= 0 {
@@ -414,15 +430,18 @@ func oidcEndpoint(base, standard string) string {
 // postProvider sends a JSON body to the provider with its authentication:
 // apiKeyHeader(req) for a key-based provider, a Bearer access token for
 // litellm-oidc-pkjwt — a 401 then drops the token and retries once.
+//
+// It also returns the request sent last (the retried one after a 401), for the
+// troubleshooting details; a network error is a *ProviderError.
 func (agent *LLMAgent) postProvider(ctx context.Context, endpoint string, body []byte,
-	headers map[string]string, apiKeyHeader func(*http.Request)) (*http.Response, error) {
+	headers map[string]string, apiKeyHeader func(*http.Request)) (*http.Response, *http.Request, error) {
 	if agent.extraHeadersErr != nil {
-		return nil, agent.extraHeadersErr
+		return nil, nil, agent.extraHeadersErr
 	}
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 		if err != nil {
-			return nil, fmt.Errorf("failed to create request: %w", err)
+			return nil, nil, fmt.Errorf("failed to create request: %w", err)
 		}
 		setAdditionalHeaders(req, agent.extraHeaders) // first: the CLI's own headers win
 		req.Header.Set("Content-Type", "application/json")
@@ -432,7 +451,7 @@ func (agent *LLMAgent) postProvider(ctx context.Context, endpoint string, body [
 		if agent.oidc != nil {
 			token, err := agent.oidc.accessToken(ctx, agent.httpClient)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			req.Header.Set("Authorization", "Bearer "+token)
 		} else {
@@ -440,13 +459,13 @@ func (agent *LLMAgent) postProvider(ctx context.Context, endpoint string, body [
 		}
 		resp, err := agent.httpClient.Do(req)
 		if err != nil {
-			return nil, err
+			return nil, req, agent.modelFailure(req, body, 0, nil, err, utils.EMPTY)
 		}
 		if agent.oidc != nil && attempt == 0 && resp.StatusCode == http.StatusUnauthorized {
 			resp.Body.Close()
 			agent.oidc.invalidate()
 			continue
 		}
-		return resp, nil
+		return resp, req, nil
 	}
 }
