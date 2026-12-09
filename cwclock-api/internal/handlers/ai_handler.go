@@ -907,14 +907,15 @@ func (h *AIHandler) writeProviderError(w http.ResponseWriter, connection models.
 	case errors.As(err, &refused):
 		slog.Error("ai: the provider refused", "provider", connection.Provider, "model", connection.Model, "err", err)
 		request, tokenRequest := trace.Failed(connection, apiKey)
+		status := refused.Status
 		writeUpstreamError(w, http.StatusBadGateway, "The AI provider refused the request: "+refused.Detail, codeAIRefused,
-			request, tokenRequest)
+			request, tokenRequest, &upstreamAnswer{HTTPCode: &status, Body: trace.MaskBody(connection, refused.Detail, apiKey)})
 	default:
 		slog.Error("ai: the provider could not be reached", "provider", connection.Provider,
 			"err", ai.MaskSecrets(err.Error(), connection))
 		request, tokenRequest := trace.Failed(connection, apiKey)
 		writeUpstreamError(w, http.StatusBadGateway, "The AI provider could not be reached", codeAIUpstream,
-			request, tokenRequest)
+			request, tokenRequest, &upstreamAnswer{Body: trace.MaskBody(connection, err.Error(), apiKey)})
 	}
 }
 
@@ -925,15 +926,25 @@ type upstreamErrorBody struct {
 	I18nCode     string               `json:"i18n_code,omitempty"`
 	Request      *ai.ReproduceRequest `json:"request,omitempty"`
 	TokenRequest *ai.ReproduceRequest `json:"token_request,omitempty"`
+	Upstream     *upstreamAnswer      `json:"upstream,omitempty"`
+}
+
+// upstreamAnswer is what the provider answered a failed chat prompt (its HTTP
+// code, nil when none came back, and its body or the network error), masked
+// like the request to reproduce — for the caller's troubleshooting console.
+type upstreamAnswer struct {
+	HTTPCode *int   `json:"http_code"`
+	Body     string `json:"body"`
 }
 
 // writeUpstreamError is writeError for a chat prompt the provider failed: the
 // 5xx rule holds (generic message, the cause reported to the [ERROR] alert
 // only), and the masked request to reproduce rides along — the one field a
 // 5xx carries on purpose: it is the caller's own prompt, every secret masked,
-// and never reaches the alert nor a log.
+// and never reaches the alert nor a log. So does the provider's own answer
+// (upstream: its HTTP code and body, masked the same way), for the console.
 func writeUpstreamError(w http.ResponseWriter, status int, message, i18nCode string,
-	request, tokenRequest *ai.ReproduceRequest) {
+	request, tokenRequest *ai.ReproduceRequest, upstream *upstreamAnswer) {
 	if request == nil && tokenRequest == nil {
 		writeError(w, status, message, i18nCode)
 		return
@@ -944,7 +955,8 @@ func writeUpstreamError(w http.ResponseWriter, status int, message, i18nCode str
 		}
 		message = genericServerMessage
 	}
-	writeJSON(w, status, upstreamErrorBody{Message: message, I18nCode: i18nCode, Request: request, TokenRequest: tokenRequest})
+	writeJSON(w, status, upstreamErrorBody{Message: message, I18nCode: i18nCode, Request: request, TokenRequest: tokenRequest,
+		Upstream: upstream})
 }
 
 // --- account context ---

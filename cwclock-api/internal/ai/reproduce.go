@@ -135,6 +135,20 @@ func (t *Trace) Failed(connection models.AIConnection, extra ...string) (model, 
 	return model, token
 }
 
+// MaskBody masks a provider's answer (or an error message) for the chat's
+// troubleshooting console like the request to reproduce: secret-named JSON
+// fields, the connection's secrets, extra (the tool key), the Bearer /
+// assertion sent and anything looking like a tool key, all as MaskedSecret.
+func (t *Trace) MaskBody(connection models.AIConnection, text string, extra ...string) string {
+	var lastModel, lastToken *exchange
+	if t != nil {
+		t.mu.Lock()
+		lastModel, lastToken = t.model, t.token
+		t.mu.Unlock()
+	}
+	return maskText(maskJSONFields(text), reproduceSecrets(connection, extra, lastModel, lastToken))
+}
+
 // reproduceSecrets is every value to mask wherever it shows up: the
 // connection's static secrets, extra, and the Bearer / assertion sent.
 func reproduceSecrets(connection models.AIConnection, extra []string, exchanges ...*exchange) []string {

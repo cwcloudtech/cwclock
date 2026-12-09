@@ -56,7 +56,7 @@ func TestChatFailureReturnsMaskedRequest(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusTooManyRequests)
-		_, _ = w.Write([]byte(`{"error":"quota exceeded"}`))
+		_, _ = w.Write([]byte(`{"error":"quota exceeded","access_token":"echoed-upstream-token"}`))
 	}))
 	defer provider.Close()
 
@@ -81,6 +81,11 @@ func TestChatFailureReturnsMaskedRequest(t *testing.T) {
 	}
 	if body.I18nCode != codeAIRefused || body.Message != genericServerMessage || body.Request == nil || body.TokenRequest != nil {
 		t.Fatalf("body = %s", rec.Body.String())
+	}
+	// The provider's answer too, for the troubleshooting console, masked the same way.
+	if body.Upstream == nil || body.Upstream.HTTPCode == nil || *body.Upstream.HTTPCode != http.StatusTooManyRequests ||
+		!strings.Contains(body.Upstream.Body, "quota exceeded") || !strings.Contains(body.Upstream.Body, `"access_token":"*******"`) {
+		t.Errorf("upstream = %+v", body.Upstream)
 	}
 	request := body.Request
 	if request.Method != http.MethodPost || request.URL != provider.URL+"/chat/completions" ||
@@ -124,6 +129,7 @@ func TestChatNetworkErrorReturnsRequest(t *testing.T) {
 	var body upstreamErrorBody
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
 	if rec.Code != http.StatusBadGateway || body.I18nCode != codeAIUpstream || body.Request == nil ||
+		body.Upstream == nil || body.Upstream.HTTPCode != nil || body.Upstream.Body == "" ||
 		strings.Contains(rec.Body.String(), chatKey) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}

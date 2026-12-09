@@ -92,22 +92,23 @@ const chatFailedRequest = (data) => data?.token_request || data?.request || null
 
 // chatConsoleText is the troubleshooting console of a chat prompt the AI
 // provider failed: our HTTP code, the provider endpoint, the step, the cid and
-// the answer (without the request, shown in its own console).
+// the provider's answer: its HTTP code and its response body (masked by the
+// API), or the network error when none came back. The request is shown in its
+// own console.
 export const chatConsoleText = (err, t) => {
   const data = err?.response?.data;
   const request = chatFailedRequest(data);
   if (!request) return "";
-  const rest = { ...data };
-  delete rest.request;
-  delete rest.token_request;
+  const upstream = data.upstream || {};
   return lines(
     [
-      [t("ai.console.httpCode"), err.response.status],
+      [t("ai.console.httpCode"), upstream.http_code ?? t("ai.console.noAnswer")],
       [t("ai.console.endpoint"), request.url],
       [t("ai.console.step"), t(`ai.console.steps.${data.token_request ? "token" : "model"}`)],
       ["Cid", err.response.headers?.["x-cid"]],
+      [t("ai.console.message"), data.message],
     ],
-    prettyBody(rest)
+    `${t("ai.console.body")}:\n${prettyBody(upstream.body) || t("ai.console.noAnswer")}`
   );
 };
 
