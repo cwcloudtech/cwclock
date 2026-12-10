@@ -15,7 +15,8 @@ ci/cli/upgrades.json:
 Environment:
   CI_COMMIT_TAG   the released tag (v1.2.3 -> 1.2.3, the docker image tag
                   goreleaser publishes as {{ .Version }})
-  VERSION         overrides the version taken from CI_COMMIT_TAG
+  VERSION         only used when CI_COMMIT_TAG is empty (manual run); the
+                  repository's VERSION file is never read
   UPGRADE_CONFIG  overrides the config path (default: ci/cli/upgrades.json)
   <cred>          each project's credentials ("user:token"), named by its "cred"
   DRY_RUN         when set, nothing is pushed (the change is shown instead)
@@ -34,7 +35,8 @@ import subprocess
 import sys
 
 TAG = os.getenv("CI_COMMIT_TAG", "").strip()
-VERSION = (os.getenv("VERSION", "").strip() or re.sub(r"^v", "", TAG))
+# The tag wins: VERSION is only a fallback for a manual run (never the repo's VERSION file).
+VERSION = re.sub(r"^v", "", TAG) if TAG else os.getenv("VERSION", "").strip()
 CONFIG = os.getenv("UPGRADE_CONFIG") or "ci/cli/upgrades.json"
 DRY_RUN = os.getenv("DRY_RUN", "").lower() not in ("", "0", "false", "no")
 WORK_DIR = os.getenv("WORK_DIR", "/tmp/cwclock-cli-upgrade")
