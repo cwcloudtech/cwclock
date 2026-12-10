@@ -128,6 +128,18 @@ cli-release:
   tags:
     - imagesbuilder
 
+# Once the CLI is released: set cwclock_version in comwork-infra-backbone's
+# cwclock-agent role to the tag (ci/cli/upgrades.json; needs GIT_CWCLOUD_CREDENTIALS)
+cli-upgrade:
+  stage: post
+  needs:
+    - cli-release
+  rules: *cli_release
+  script:
+    - python3 ./ci/cli/upgrade-version.py
+  tags:
+    - imagesbuilder
+
 post-release-cleanup:
   stage: post
   image: alpine:latest

@@ -1,0 +1,9 @@
+[
+    {
+        "git": "https://$$CREDS@gitlab.cwcloud.tech/comwork/infrastructure/dynamic/infra-backbone.git",
+        "cred": "GIT_CWCLOUD_CREDENTIALS",
+        "name": "infra-backbone",
+        "yaml_path": "roles/cwclock-agent/defaults/main.yml",
+        "version_key": "cwclock_version"
+    }
+]
