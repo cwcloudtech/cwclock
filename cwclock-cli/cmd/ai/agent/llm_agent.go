@@ -1301,6 +1301,9 @@ func (agent *LLMAgent) initializeMCPClient(ctx context.Context) error {
 
 	baseURL := fmt.Sprintf("%s://%s", parsedURL.Scheme, parsedURL.Host)
 	transport := mcp_http_transport.NewHTTPClientTransport(endpoint).WithBaseURL(baseURL)
+	if apiKey := config.GetCliAiAPIKey(); utils.IsNotBlank(apiKey) {
+		transport = transport.WithHeader(utils.APIKeyHeader, apiKey)
+	}
 	agent.client = mcp_golang.NewClient(transport)
 
 	initResp, err := agent.client.Initialize(ctx)

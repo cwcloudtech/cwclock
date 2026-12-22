@@ -15,6 +15,7 @@ import (
 const MaskedValue = "*******"
 
 var availableConfigKeys = []string{
+	"cli_ai_api_key",
 	"anthropic_api_key",
 	"anthropic_base_url",
 	"api_key",
@@ -53,7 +54,7 @@ var availableConfigKeys = []string{
 
 func HandlerGetConfigKey(key string) {
 	value := config.GetConfigValue(key, utils.EMPTY)
-	fmt.Printf("%v = %v\n", key, value)
+	fmt.Printf("%v = %v\n", key, config.DisplayConfigValue(key, value))
 }
 
 func HandleSwitchConfigFile(configFileName *string) {

@@ -9,7 +9,7 @@ import (
 // methods and headers described in the alertmanager CORS spec.
 func CorsMiddleware(next http.Handler, allowedOrigins []string) http.Handler {
 	const allowedMethods = "GET, POST, PUT, DELETE, OPTIONS"
-	const allowedHeaders = "Authorization, Content-Type"
+	const allowedHeaders = "Authorization, Content-Type, X-Api-Key"
 	// Content-Disposition must be explicitly exposed, otherwise the
 	// browser hides it from JS on cross-origin responses (like report
 	// exports), so the frontend can't read the backend-provided

@@ -9,6 +9,26 @@ cd cwclock-cli
 go build ./... && go vet ./... && go test ./...
 ```
 
+## API key of the web agent and of the MCP server
+
+Since v1.16.5, an optional API key protects both the web agent and the MCP server. The same key is used on both sides, and the agent (`cwclock ai agent` and `cwclock ai web-agent`) always sends it to its MCP server:
+
+```shell
+export CWCLOCK_CLI_AI_API_KEY="your_key"
+# or
+cwclock configure set cli_ai_api_key "your_key"
+```
+
+Clients send it in the `X-Api-Key` header (or as `Authorization: Bearer`), otherwise they get a `401`:
+
+```shell
+curl -X POST http://127.0.0.1:8081/ -H "X-Api-Key: $CWCLOCK_CLI_AI_API_KEY" -H "Content-Type: application/json" -d '{"message": "Hello"}'
+```
+
+* `/` and `/gitlab` ask for it, `/health` stays open. In GitLab, add `X-Api-Key` to the custom headers of the webhook.
+* In [aristochat](https://www.cwcloud.tech/docs/tutorials/aristochat), give it in the agent's `headers`: `{"X-Api-Key": "your_key"}`.
+* Without a key, nothing is authenticated. The key is sent with each request: put TLS in front. It is not `api_key` (`CWCLOCK_API_KEY`), which is the key of the cwclock API.
+
 ## AI agent: troubleshooting a failed AI call
 
 When the AI provider fails (the model or the OIDC token endpoint of `litellm-oidc-pkjwt` answered an

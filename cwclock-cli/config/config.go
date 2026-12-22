@@ -187,6 +187,20 @@ func GetDefaultAiModel() string {
 	return GetConfigValue("default_ai_model", utils.EMPTY)
 }
 
+// GetCliAiAPIKey is the optional API key protecting the web agent and the MCP server (X-Api-Key header); the agent sends
+// it to its MCP server too. Not to be confused with api_key, the key of the cwclock API. Blank: no authentication.
+func GetCliAiAPIKey() string {
+	return GetConfigValue("cli_ai_api_key", utils.EMPTY)
+}
+
+// DisplayConfigValue returns the value to print for a config key: the agent's API key is never printed.
+func DisplayConfigValue(key string, value string) string {
+	if strings.TrimSpace(key) == "cli_ai_api_key" && utils.IsNotBlank(value) {
+		return "*******"
+	}
+	return value
+}
+
 func GetAgentName() string {
 	return GetConfigValue("web_agent_name", "cwclock")
 }

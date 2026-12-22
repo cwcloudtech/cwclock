@@ -130,13 +130,17 @@ var WebAgentCmd = &cobra.Command{
 			_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 		})
 
-		var handler http.Handler = mux
+		apiKey := config.GetCliAiAPIKey()
+		handler := utils.APIKeyMiddleware(mux, apiKey, "/health")
 		if config.GetCorsEnabled() {
-			handler = utils.CorsMiddleware(mux, config.GetCorsAllowedOrigins())
+			handler = utils.CorsMiddleware(handler, config.GetCorsAllowedOrigins())
 		}
 
 		addr := fmt.Sprintf("%s:%d", listenAddr, listenPort)
 		fmt.Printf("Starting AI web-agent API on http://%s\n", addr)
+		if utils.IsNotBlank(apiKey) {
+			fmt.Printf("API key required (%s header)\n", utils.APIKeyHeader)
+		}
 		return http.ListenAndServe(addr, handler)
 	},
 }

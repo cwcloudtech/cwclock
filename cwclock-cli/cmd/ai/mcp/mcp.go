@@ -1,15 +1,18 @@
 package mcp
 
 import (
+	"cwclock/config"
 	"cwclock/utils"
 	_ "embed"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
 	"sort"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	mcp_golang "github.com/metoro-io/mcp-golang"
 	mcp_http_transport "github.com/metoro-io/mcp-golang/transport/http"
 	"github.com/spf13/cobra"
@@ -51,7 +54,7 @@ var McpCmd = &cobra.Command{
 	Long:  "Start the cwclock MCP server",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		addr := fmt.Sprintf("%s:%d", listenAddr, port)
-		transport := mcp_http_transport.NewHTTPTransport(endpoint).WithAddr(addr)
+		transport := mcp_http_transport.NewGinTransport()
 
 		executable, err := os.Executable()
 		if err != nil {
@@ -255,8 +258,23 @@ var McpCmd = &cobra.Command{
 		}
 
 		fmt.Printf("Starting cwclock MCP server on http://%s%s\n", addr, endpoint)
-		return server.Serve()
+		apiKey := config.GetCliAiAPIKey()
+		if utils.IsNotBlank(apiKey) {
+			fmt.Printf("API key required (%s header)\n", utils.APIKeyHeader)
+		}
+		if err := server.Serve(); err != nil {
+			return err
+		}
+		return http.ListenAndServe(addr, mcpHandler(transport, endpoint, apiKey))
 	},
+}
+
+// mcpHandler serves the MCP transport on endpoint, behind the API key when there is one.
+func mcpHandler(transport *mcp_http_transport.GinTransport, endpoint string, apiKey string) http.Handler {
+	gin.SetMode(gin.ReleaseMode)
+	engine := gin.New()
+	engine.Any(endpoint, transport.Handler())
+	return utils.APIKeyMiddleware(engine, apiKey)
 }
 
 func init() {

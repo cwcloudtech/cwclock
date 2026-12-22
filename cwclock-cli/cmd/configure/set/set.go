@@ -17,7 +17,7 @@ var SetCmd = &cobra.Command{
 		keyName := args[0]
 		value := args[1]
 		config.UpdateFileKeyValue("config", keyName, value)
-		fmt.Printf("%s = %v\n", keyName, value)
+		fmt.Printf("%s = %v\n", keyName, config.DisplayConfigValue(keyName, value))
 	},
 }
 
