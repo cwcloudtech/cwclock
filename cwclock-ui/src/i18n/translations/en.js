@@ -113,7 +113,8 @@ const en = {
     exportJobs: "Export Jobs",
     auditTrail: "Audit Trail",
     holidays: "Public holidays",
-    assistant: "Assistant",
+    assistant: "AI assistant",
+    aiPrompt: "AI prompt",
   },
   auth: {
     doesNotHaveAccount: "Doesn't have an account?",
@@ -640,6 +641,14 @@ const en = {
       connection: "Connection",
     },
   },
+  aiPrompt: {
+    title: "AI prompt",
+    intro: "Paste this prompt in any AI chat, then write your instructions at the end: it can use your CWClock account, without any MCP configuration.",
+    learnMore: "Learn more",
+    warning: "This prompt holds an API key ({{name}}) that gives all your rights on CWClock: only paste it in a chat you trust.",
+    expiration: "It expires on {{date}}, or as soon as you open this page again.",
+    manageKeys: "Manage API keys",
+  },
   apiKeys: {
     title: "API Keys",
     intro: "Create an API key to authenticate scripts and other tools using the X-Api-Key header, instead of logging in.",
@@ -866,6 +875,8 @@ const en = {
     nameAndSurnameRequired: "Please add name and surname fields.",
     passwordsMismatch: "Passwords do not match.",
     apiKeyDescription: "Please add a description.",
+    apiKeyReservedPromptName: "The name \"cwclock-mcp-prompt\" is reserved for the AI prompt's key. Please pick another description.",
+    sessionRequired: "This action requires signing in: an API key isn't enough.",
     apiKeyReservedPrefix: "Descriptions starting with \"ai-agent-\" are reserved for the assistant. Please pick another description.",
     invalidExpiration: "Please add a valid expiration date.",
     imageTooLarge: "This image is too large.",

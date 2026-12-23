@@ -113,7 +113,8 @@ const fr = {
     exportJobs: "Tâches d'export",
     auditTrail: "Piste d'audit",
     holidays: "Jours fériés",
-    assistant: "Assistant",
+    assistant: "Assistant IA",
+    aiPrompt: "Prompt IA",
   },
   auth: {
     doesNotHaveAccount: "Vous n'avez pas de compte ?",
@@ -641,6 +642,14 @@ const fr = {
       connection: "Connexion",
     },
   },
+  aiPrompt: {
+    title: "Prompt IA",
+    intro: "Collez ce prompt dans n'importe quel chat IA, puis écrivez vos instructions à la fin : il pourra utiliser votre compte CWClock, sans aucune configuration MCP.",
+    learnMore: "En savoir plus",
+    warning: "Ce prompt contient une clé API ({{name}}) qui donne tous vos droits sur CWClock : ne le collez que dans un chat de confiance.",
+    expiration: "Elle expire le {{date}}, ou dès que vous rouvrez cette page.",
+    manageKeys: "Gérer les clés API",
+  },
   apiKeys: {
     title: "Clés API",
     intro: "Créez une clé API pour authentifier des scripts et d'autres outils via l'en-tête X-Api-Key, sans avoir à vous connecter.",
@@ -867,6 +876,8 @@ const fr = {
     nameAndSurnameRequired: "Veuillez renseigner le prénom et le nom.",
     passwordsMismatch: "Les mots de passe ne correspondent pas.",
     apiKeyDescription: "Veuillez renseigner une description.",
+    apiKeyReservedPromptName: "Le nom \"cwclock-mcp-prompt\" est réservé à la clé du prompt IA. Veuillez choisir une autre description.",
+    sessionRequired: "Cette action demande d'être connecté : une clé API ne suffit pas.",
     apiKeyReservedPrefix: "Les descriptions commençant par \"ai-agent-\" sont réservées à l'assistant. Veuillez en choisir une autre.",
     invalidExpiration: "Veuillez renseigner une date d'expiration valide.",
     imageTooLarge: "Cette image est trop volumineuse.",

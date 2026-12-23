@@ -1,0 +1,36 @@
+Use my CWClock account to answer the prompt written at the end of this message. You reach it through its MCP server, called directly over HTTP: no MCP configuration, connector or installation is needed. These are plain JSON-RPC 2.0 POST requests, without any session or initialization.
+
+- MCP URL: {{.URL}}
+- API key (`X-Api-Key` header): {{.Key}}
+
+## How to call it
+
+Use whatever you have to send HTTP requests: a terminal, code execution (Python, JavaScript...) or an HTTP tool.
+
+1. Start by reading the instructions and the API guide:
+
+```shell
+curl -sS -X POST '{{.URL}}' \
+  -H 'Content-Type: application/json' \
+  -H 'X-Api-Key: {{.Key}}' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cwclock_skill","arguments":{}}}'
+```
+
+2. Then call the API as many times as needed, with the paths of that guide:
+
+```shell
+curl -sS -X POST '{{.URL}}' \
+  -H 'Content-Type: application/json' \
+  -H 'X-Api-Key: {{.Key}}' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"cwclock_api","arguments":{"method":"GET","path":"/v1/users/me"}}}'
+```
+
+The answer is in `result.content[0].text`. The `tools/list` method gives all the tools and their arguments.
+
+## Rules
+
+- If you can't send HTTP requests yourself, don't make anything up: give me the curl command to run, one at a time, and I'll paste its result here.
+- Before any change (creation, update, deletion, sending...), describe it to me and wait for my explicit agreement.
+- Only send the API key to this URL, and don't repeat it anywhere else than in these commands. On a 401 error, ask me for a new prompt: the key has expired.
+
+## Write your instructions here ##

@@ -1,0 +1,36 @@
+Utilise mon compte CWClock pour répondre au prompt écrit à la fin de ce message. Tu y accèdes par son serveur MCP, appelé directement en HTTP : aucune configuration MCP, aucun connecteur ni aucune installation n'est nécessaire. Ce sont de simples requêtes POST en JSON-RPC 2.0, sans session ni initialisation.
+
+- URL MCP : {{.URL}}
+- Clé d'API (en-tête `X-Api-Key`) : {{.Key}}
+
+## Comment l'appeler
+
+Utilise ce dont tu disposes pour envoyer des requêtes HTTP : un terminal, l'exécution de code (Python, JavaScript...) ou un outil HTTP.
+
+1. Commence par lire les instructions et le guide de l'API :
+
+```shell
+curl -sS -X POST '{{.URL}}' \
+  -H 'Content-Type: application/json' \
+  -H 'X-Api-Key: {{.Key}}' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cwclock_skill","arguments":{}}}'
+```
+
+2. Appelle ensuite l'API autant de fois que nécessaire, avec les chemins de ce guide :
+
+```shell
+curl -sS -X POST '{{.URL}}' \
+  -H 'Content-Type: application/json' \
+  -H 'X-Api-Key: {{.Key}}' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"cwclock_api","arguments":{"method":"GET","path":"/v1/users/me"}}}'
+```
+
+La réponse est dans `result.content[0].text`. La méthode `tools/list` donne tous les outils et leurs arguments.
+
+## Règles
+
+- Si tu ne peux pas envoyer de requête HTTP toi-même, n'invente rien : donne-moi la commande curl à lancer, une à la fois, et je collerai son résultat ici.
+- Avant toute modification (création, mise à jour, suppression, envoi...), décris-la-moi et attends mon accord explicite.
+- N'envoie la clé d'API qu'à cette URL, et ne la répète nulle part ailleurs que dans ces commandes. En cas d'erreur 401, demande-moi un nouveau prompt : la clé a expiré.
+
+## Écrivez vos instructions ici ##

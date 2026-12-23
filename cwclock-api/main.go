@@ -175,7 +175,8 @@ func main() {
 	}
 	go aiDownloadStore.StartSweeper(ctx)
 	aiHandler := handlers.NewAIHandler(aiStore, userStore, orgStore, fmt.Sprintf("http://127.0.0.1:%s", cfg.Port), aiDownloadStore, auditStore).WithNotifier(discord).
-		WithToolKeys(apiKeyStore, cfg.AIToolKeyTTL).WithVersion(cfg.Version)
+		WithToolKeys(apiKeyStore, cfg.AIToolKeyTTL).WithVersion(cfg.Version).
+		WithExternalPrompt(apiKeyStore, cfg.APIBaseURL)
 	aiDownloadHandler := handlers.NewAIDownloadHandler(aiDownloadStore)
 	holidayHandler := handlers.NewHolidayHandler(holidayStore, auditStore)
 	workingDayHandler := handlers.NewWorkingDayHandler(timeEntryStore, clientStore, orgStore, projectStore, holidayStore, auditStore).WithNotifier(discord)

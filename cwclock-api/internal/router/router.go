@@ -296,6 +296,9 @@ func New(
 
 			r.Post("/chat", aiHandler.Chat)
 
+			// The external prompt: gives a new API key in clear, for a session only.
+			r.Get("/prompt-template", aiHandler.PromptTemplate)
+
 			// CWAI external-adapter interface (ai-instruct-133): CWCloud spends
 			// the caller's AI subscription (picked by the request's `adapter`
 			// name, else the default) as a plain LLM gateway.

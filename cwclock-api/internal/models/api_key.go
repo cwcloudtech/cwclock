@@ -37,6 +37,15 @@ type ApiKeyCreated struct {
 // see and revoke one, even while the assistant is still answering.
 const AIToolKeyPrefix = "ai-agent-"
 
+// PromptKeyName names the key of the external prompt (GET /v1/ai/prompt-template).
+// It is reserved: opening a new prompt expires the previous key of this name.
+const PromptKeyName = "cwclock-mcp-prompt"
+
+// IsPromptKeyName reports whether description is the reserved PromptKeyName.
+func IsPromptKeyName(description string) bool {
+	return strings.EqualFold(strings.TrimSpace(description), PromptKeyName)
+}
+
 // IsAIToolKey reports whether description names one of the assistant's own
 // short-lived tool keys.
 func IsAIToolKey(description string) bool {

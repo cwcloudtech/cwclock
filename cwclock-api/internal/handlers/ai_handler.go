@@ -86,6 +86,10 @@ type AIHandler struct {
 	// version is the deployment's version, reported in the MCP server's
 	// serverInfo. Informational; blank when unset.
 	version string
+	// promptKeys renews the external prompt's API key; publicURL is the API's
+	// address in that prompt (see ai_external_prompt.go).
+	promptKeys promptKeyStore
+	publicURL  string
 }
 
 // NewAIHandler builds the /v1/ai handler. users resolves a share target and its

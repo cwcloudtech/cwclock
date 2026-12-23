@@ -53,6 +53,8 @@ const (
 	CodePasswordsMismatch           = "errors.passwordsMismatch"
 	CodeApiKeyDescription           = "errors.apiKeyDescription"
 	CodeApiKeyReservedPrefix        = "errors.apiKeyReservedPrefix"
+	CodeApiKeyReservedPromptName    = "errors.apiKeyReservedPromptName"
+	CodeSessionRequired             = "errors.sessionRequired"
 	CodeInvalidExpiration           = "errors.invalidExpiration"
 	CodeImageTooLarge               = "errors.imageTooLarge"
 	CodeInvalidInvoiceStatus        = "errors.invalidInvoiceStatus"

@@ -62,6 +62,47 @@ func (s *ApiKeyStore) Create(ctx context.Context, userID, description string, ex
 	return k, token, nil
 }
 
+// RenewPromptKey creates the key of a new external prompt, valid for ttl. The
+// key of the user's previous prompt expires at once, and the older expired ones
+// are deleted. The user is locked so that concurrent renewals leave a single
+// live key.
+func (s *ApiKeyStore) RenewPromptKey(ctx context.Context, userID string, ttl time.Duration) (models.ApiKey, string, error) {
+	token, err := generateToken()
+	if err != nil {
+		return models.ApiKey{}, utils.EMPTY, err
+	}
+	var k models.ApiKey
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var locked string
+		if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE`, userID).Scan(&locked); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM api_keys WHERE user_id = $1 AND description = $2 AND expires_at <= now()
+		`, userID, models.PromptKeyName); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE api_keys SET expires_at = now(), updated_at = now() WHERE user_id = $1 AND description = $2
+		`, userID, models.PromptKeyName); err != nil {
+			return err
+		}
+		k, err = scanApiKey(tx.QueryRow(ctx, `
+			INSERT INTO api_keys (user_id, key_hash, description, expires_at)
+			VALUES ($1, $2, $3, $4)
+			RETURNING id, user_id, description, expires_at, created_at, updated_at
+		`, userID, utils.HashToken(token), models.PromptKeyName, time.Now().Add(ttl)))
+		return err
+	})
+	if err != nil {
+		return models.ApiKey{}, utils.EMPTY, err
+	}
+	return k, token, nil
+}
+
 // ListByUser returns userID's API keys, most recently created first. The AI
 // assistant's own short-lived ai-agent-* tool keys are listed too, so the user
 // sees them and can revoke one through the normal Delete.

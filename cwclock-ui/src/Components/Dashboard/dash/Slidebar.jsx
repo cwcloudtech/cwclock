@@ -17,6 +17,7 @@ import { useI18n, LANGUAGES } from "../../../i18n/I18nContext";
 import logo from "../../../assets/images/cwclock-logo.svg";
 import TimeTracker from "../pages/TimeTracker";
 import AiAssistantdiv from "../pages/AiAssistant";
+import ExternalPrompt from "../../AiAssistant/ExternalPrompt";
 import SidebarNav from "./SidebarNav";
 
 import Calendardiv from "../pages/Calendar";
@@ -325,6 +326,7 @@ const Slidebar = () => {
               path="/assistant"
               element={<AiAssistantdiv onOpenAiSubscriptions={openAiSubscriptions} />}
             ></Route>
+            <Route path="/ai-prompt" element={<ExternalPrompt />}></Route>
             <Route path="/calendar" element={<Calendardiv />}></Route>
             <Route path="/reports" element={<Reportsdiv />}></Route>
             <Route path="/organizations" element={<Organizationsdiv />}></Route>

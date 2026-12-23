@@ -17,6 +17,13 @@ import { getStoredLocale, apiErrorMessage } from "../../i18n/translate";
 const BASE = `${process.env.REACT_APP_APIURL}/v1/ai`;
 const authConfig = (token) => ({ headers: { Authorization: `Bearer ${token}` } });
 
+// getExternalPromptApi creates a new 24-hour API key and expires the previous
+// prompt's: it isn't kept in the store.
+export const getExternalPromptApi = async (locale, token) => {
+  const { data } = await axios.get(`${BASE}/prompt-template`, { ...authConfig(token), params: { lng: locale } });
+  return data;
+};
+
 // --- providers + connections (subscriptions) ---
 
 export const listProvidersApi = (token) => async (dispatch) => {

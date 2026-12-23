@@ -1,0 +1,82 @@
+.main {
+  max-width: 900px;
+  padding: var(--cw-spacing-lg);
+  margin: 0 auto;
+}
+
+.intro {
+  color: var(--cw-text-muted);
+  margin-bottom: var(--cw-spacing);
+}
+
+.intro a,
+.warning a {
+  color: var(--cw-primary-dark);
+  font-weight: 600;
+}
+
+.error {
+  color: var(--cw-danger);
+}
+
+.warning {
+  display: flex;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: var(--cw-spacing);
+  color: var(--cw-text);
+  background-color: var(--cw-surface);
+  border: 1px solid var(--cw-warning);
+  border-radius: var(--cw-radius-sm);
+  font-size: 0.9rem;
+}
+
+.warning p {
+  margin: 0;
+}
+
+.warningIcon {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--cw-warning);
+}
+
+.block {
+  border: 1px solid var(--cw-border);
+  border-radius: var(--cw-radius-sm);
+  background-color: var(--cw-surface);
+  overflow: hidden;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cw-border);
+  color: var(--cw-text-muted);
+  font-size: 0.8rem;
+}
+
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.prompt {
+  margin: 0;
+  padding: 14px 16px;
+  background-color: var(--cw-bg-alt);
+  color: var(--cw-text);
+  text-align: left;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prompt code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: inherit;
+}

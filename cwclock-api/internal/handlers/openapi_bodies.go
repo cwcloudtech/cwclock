@@ -126,6 +126,7 @@ func EndpointDocs() map[string]openapi.EndpointDoc {
 		"PUT /v1/organizations/{orgId}/export-jobs/{jobId}": body(exportJobPayload{}),
 
 		// --- GET query params (main list / search endpoints) ---
+		"GET /v1/ai/prompt-template":   q(p("lng")),
 		"GET /v1/fields":               q(p("country")),
 		"GET /v1/user/confirmation":    q(openapi.Param{Name: "token", Required: true}),
 		"GET /v1/users/search":         q(p("q")),
