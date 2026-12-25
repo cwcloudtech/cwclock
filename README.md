@@ -87,5 +87,5 @@ A public image is available here `rg.fr-par.scw.cloud/cwclock-t8d7th/cwclock-api
 
 ## Where you can find this repository ?
 
-* Main repo: https://gitlab.cwcloud.tech/oss/cwclock.git
+* Main repo: https://gitness.cwcloud.tech/oss/cwclock.git
 * Github mirror: https://github.com/cwcloudtech/cwclock.git
