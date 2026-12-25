@@ -113,6 +113,8 @@ deploy:
   tags:
     - cwclock
 
+# Once the pipeline of the tag is all green, the GitOps bump rule of the project on Gitness
+# upgrades the CLI in infra-backbone
 cli-release:
   stage: deploy
   image: docker:stable
@@ -125,18 +127,6 @@ cli-release:
   script:
     - setsid ./ci/cli/release.sh
     - setsid ./ci/common/notif.sh "cli"
-  tags:
-    - imagesbuilder
-
-# Once the CLI is released: set cwclock_version in comwork-infra-backbone's
-# cwclock-agent role to the tag (ci/cli/upgrades.json; needs GIT_CWCLOUD_CREDENTIALS)
-cli-upgrade:
-  stage: post
-  needs:
-    - cli-release
-  rules: *cli_release
-  script:
-    - python3 ./ci/cli/upgrade-version.py
   tags:
     - imagesbuilder
 
