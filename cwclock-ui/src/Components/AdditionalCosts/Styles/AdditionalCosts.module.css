@@ -1,0 +1,136 @@
+.container {
+  padding: 20px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30px;
+}
+
+.header h2 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.createBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.costsList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.costRow {
+  display: grid;
+  grid-template-columns: 140px 1fr 1.6fr 140px 90px;
+  gap: 16px;
+  align-items: center;
+  padding: 16px;
+  border-bottom: 1px solid var(--cw-border);
+}
+
+.costRow:hover {
+  background-color: var(--cw-bg-alt);
+}
+
+.costHeaderRow {
+  font-weight: 600;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cw-text-muted);
+}
+
+.costHeaderRow:hover {
+  background-color: transparent;
+}
+
+.costDay {
+  font-family: monospace;
+  font-size: 13px;
+}
+
+.costClient {
+  font-weight: 500;
+}
+
+.costAmount {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.costActions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.actionBtn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 4px;
+  color: var(--cw-text-muted);
+  transition: color var(--cw-transition);
+}
+
+.actionBtn:hover {
+  color: var(--cw-text);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+@media (max-width: 768px) {
+  .costRow {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .costHeaderRow {
+    display: none;
+  }
+
+  .costDay::before {
+    content: "Day: ";
+    font-weight: 600;
+  }
+
+  .costClient::before {
+    content: "Client: ";
+    font-weight: 600;
+  }
+
+  .costLabel::before {
+    content: "Label: ";
+    font-weight: 600;
+  }
+
+  .costAmount {
+    text-align: left;
+  }
+
+  .costAmount::before {
+    content: "Amount HT: ";
+    font-weight: 600;
+  }
+}

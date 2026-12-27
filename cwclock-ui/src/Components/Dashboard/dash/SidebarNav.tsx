@@ -1,7 +1,7 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
 import { FiClock, FiKey, FiCalendar, FiTerminal } from "react-icons/fi";
-import { FaFileAlt, FaRegUserCircle, FaBuilding, FaUserShield, FaChartBar, FaFileInvoiceDollar, FaDownload, FaClipboardList, FaNetworkWired, FaRegCalendarCheck, FaRobot } from "react-icons/fa";
+import { FaFileAlt, FaRegUserCircle, FaBuilding, FaUserShield, FaChartBar, FaFileInvoiceDollar, FaDownload, FaClipboardList, FaNetworkWired, FaRegCalendarCheck, FaRobot, FaCoins } from "react-icons/fa";
 import { FaBuildingShield } from "react-icons/fa6";
 import Tooltip from "../../common/Tooltip";
 import useAppVersion from "../../common/useAppVersion";
@@ -18,6 +18,7 @@ const items = [
   { to: "/dashboard/api-keys", labelKey: "nav.apiKeys", Icon: FiKey },
 ];
 
+const additionalCostsItem = { to: "/dashboard/additional-costs", labelKey: "nav.additionalCosts", Icon: FaCoins };
 const invoicesItem = { to: "/dashboard/invoices", labelKey: "nav.invoices", Icon: FaFileInvoiceDollar };
 const exportJobsItem = { to: "/dashboard/export-jobs", labelKey: "nav.exportJobs", Icon: FaDownload };
 const aiItems = [
@@ -35,19 +36,28 @@ const adminItems = [
 
 // Single sidebar nav that renders either as an icon rail or an expanded
 // rail with labels, replacing the previously separate Slideopen/Slideclose
-// components that duplicated the same link list. Invoices and Export Jobs
-// only show for an admin/owner of the current organization (showInvoices),
-// unlike the admin section below which is global-superuser-only (isSuperuser).
+// components that duplicated the same link list. Additional costs, Invoices
+// and Export Jobs only show for an admin/owner of the current organization
+// (showInvoices), unlike the admin section below which is
+// global-superuser-only (isSuperuser).
 const SidebarNav = ({ expanded, isSuperuser, showInvoices }: any) => {
   const { t } = useI18n();
   const appVersion = useAppVersion();
-  let links = showInvoices
-    ? [...items.slice(0, 3), invoicesItem, exportJobsItem, ...items.slice(3)]
-    : items;
-  // The assistant sits just after the time tracker, always shown: without a
-  // subscription it explains how to get one when the user asks something. The
-  // AI prompt is right below.
-  links = [links[0], ...aiItems, ...links.slice(1)];
+  // items = [timeTracker, calendar, reports, organizations, clients, projects, apiKeys].
+  // Calendar comes before the AI items; Additional costs sits right after
+  // Calendar (admin/owner only, like invoices). Invoices + Export Jobs keep
+  // their slot before Reports, also admin/owner only.
+  const afterCalendar = showInvoices ? [additionalCostsItem] : [];
+  const billingItems = showInvoices ? [invoicesItem, exportJobsItem] : [];
+  let links = [
+    items[0], // time tracker
+    items[1], // calendar
+    ...afterCalendar, // additional costs
+    ...aiItems, // AI assistant, AI prompt
+    items[2], // reports
+    ...billingItems, // invoices, export jobs
+    ...items.slice(3), // organizations, clients, projects, api keys
+  ];
   if (isSuperuser) links = [...links, ...adminItems];
   return (
     <nav className={styles.nav}>

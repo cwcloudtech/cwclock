@@ -8,10 +8,14 @@ Prefer dynamic tools named `cwclock_<command_path>` for direct execution.
 - `format`, `output format`, `in <format>`, `en <format>` -> `-f <format>` (format can be `json` or `pretty`)
 - `filter`, `label filter` -> `--filter <label:value>` (metrics get only)
 - `org`, `organization` -> `-o <org-id>` (most commands; NOT invoice preview/generate or export, see below)
-- `client` -> `-c <client-id>` (record start/create, invoice, export)
+- `client` -> `-c <client-id>` (record start/create, invoice, export, additional-cost create/update)
 - `project` -> `-p <project-id>` (record start/create; job create/update, invoice, export accept it repeated)
 - `text`, `description` -> `-t <text>` (record start/stop/create)
+- `label` -> `-l <label>` (additional-cost create/update)
+- `amount`, `amount HT`, `montant HT` -> `-a <amount>` (additional-cost create/update; untaxed)
+- `day`, `date` -> `-d <date>` (additional-cost create/update)
 - `record id` -> `-i <record-id>` (record delete)
+- `additional cost id`, `cost id` -> `-i <cost-id>` (additional-cost update/delete)
 - `job id` -> `-i <job-id>` (job run/update/delete/target)
 - `invoice id` -> `-i <invoice-id>` (invoice send/upload/delete)
 - `begin`, `from`, `start date` -> `--begin <date>` (or its alias `--from`; `--from` only exists on `record`)
@@ -54,5 +58,9 @@ Prefer dynamic tools named `cwclock_<command_path>` for direct execution.
 - `email invoice INV-2024-0007 to its client` (invoice given by number instead of id) -> `cwclock invoice send -i INV-2024-0007`
 - `reupload invoice inv123 to external connections` -> `cwclock invoice upload -i inv123`
 - `delete invoice inv123` -> `cwclock invoice delete -i inv123`
+- `add a 150 travel-expenses additional cost for client Acme on 2026-05-12` (client by name) -> `cwclock additional-cost create -c Acme -l "Travel expenses" -a 150 -d 2026-05-12`
+- `list additional costs` -> `cwclock additional-cost ls`
+- `change additional cost cost123 to 175` -> `cwclock additional-cost update -i cost123 -l "Travel expenses" -a 175 -d 2026-05-12`
+- `delete additional cost cost123` -> `cwclock additional-cost delete -i cost123`
 - `export a summary report as pdf for the last 30 days` -> `cwclock export --begin now()-30d --end now()`
 - `export a detailed csv report for client c1 from now()-7d to now()` -> `cwclock export --type detailed --file-format csv --client c1 --begin now()-7d --end now()`

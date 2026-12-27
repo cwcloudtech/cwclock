@@ -26,8 +26,11 @@ type InvoiceHandler struct {
 	clients  *store.ClientStore
 	projects *store.ProjectStore
 	entries  *store.TimeEntryStore
-	users    *store.UserStore
-	maxSize  int
+	// costs are the client's flat additional costs, billed as extra lines
+	// alongside the project/time rows (see invoiceContext.load).
+	costs   *store.AdditionalCostStore
+	users   *store.UserStore
+	maxSize int
 	mailer   *email.Sender
 	// reports generates the summary/detailed report PDFs joined to an
 	// invoice email when the client has SendReportsWithInvoice set (see
@@ -53,6 +56,7 @@ func NewInvoiceHandler(
 	clients *store.ClientStore,
 	projects *store.ProjectStore,
 	entries *store.TimeEntryStore,
+	costs *store.AdditionalCostStore,
 	users *store.UserStore,
 	maxSize int,
 	mailer *email.Sender,
@@ -60,7 +64,7 @@ func NewInvoiceHandler(
 	mailCounters *store.MailCounterStore,
 	mailLimit int,
 ) *InvoiceHandler {
-	return &InvoiceHandler{invoices: invoices, orgs: orgs, clients: clients, projects: projects, entries: entries, users: users, maxSize: maxSize, mailer: mailer, reports: reports, mailCounters: mailCounters, mailLimit: mailLimit}
+	return &InvoiceHandler{invoices: invoices, orgs: orgs, clients: clients, projects: projects, entries: entries, costs: costs, users: users, maxSize: maxSize, mailer: mailer, reports: reports, mailCounters: mailCounters, mailLimit: mailLimit}
 }
 
 // invoiceRequest is the JSON body accepted by the preview/generate
@@ -150,6 +154,16 @@ func (h *InvoiceHandler) load(ctx context.Context, orgID string, req invoiceRequ
 	}
 
 	items := report.BuildInvoiceLineItems(entries, projectsByID, client)
+
+	// The client's flat additional costs whose day falls in the billed period
+	// become extra lines ("Additional cost - {label}", qty 1, HT amount),
+	// appended before the totals so the client's VAT covers them too.
+	costs, err := h.costs.ListForInvoice(ctx, orgID, req.ClientID, start, end)
+	if err != nil {
+		return invoiceContext{}, err
+	}
+	items = append(items, report.AdditionalCostLineItems(costs)...)
+
 	totalHT, totalVAT, totalTTC := report.InvoiceVATTotals(items, client)
 
 	return invoiceContext{

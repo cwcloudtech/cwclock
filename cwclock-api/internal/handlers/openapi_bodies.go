@@ -121,6 +121,10 @@ func EndpointDocs() map[string]openapi.EndpointDoc {
 		"POST /v1/organizations/{orgId}/invoices/":           body(invoiceRequest{}),
 		"PUT /v1/organizations/{orgId}/invoices/{invoiceId}": body(updateInvoiceStatusPayload{}),
 
+		// --- additional costs ---
+		"POST /v1/organizations/{orgId}/additional-costs/":        body(additionalCostPayload{}),
+		"PUT /v1/organizations/{orgId}/additional-costs/{costId}": body(additionalCostPayload{}),
+
 		// --- export jobs ---
 		"POST /v1/organizations/{orgId}/export-jobs/":       body(exportJobPayload{}),
 		"PUT /v1/organizations/{orgId}/export-jobs/{jobId}": body(exportJobPayload{}),

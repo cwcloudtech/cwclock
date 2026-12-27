@@ -27,6 +27,7 @@ import Projectsdiv from "../pages/Projects";
 import Reportsdiv from "../pages/Reports";
 import Invoicesdiv from "../pages/Invoices";
 import ExportJobsdiv from "../pages/ExportJobs";
+import AdditionalCostsdiv from "../pages/AdditionalCosts";
 import Admindiv from "../pages/Admin";
 import AdminOrganizationsdiv from "../pages/AdminOrganizations";
 import AdminAuditdiv from "../pages/AdminAudit";
@@ -333,6 +334,7 @@ const Slidebar = () => {
             <Route path="/clients" element={<Clientdiv />}></Route>
             <Route path="/projects" element={<Projectsdiv />}></Route>
             <Route path="/api-keys" element={<ApiKeysdiv />}></Route>
+            {showInvoices && <Route path="/additional-costs" element={<AdditionalCostsdiv />}></Route>}
             {showInvoices && <Route path="/invoices" element={<Invoicesdiv />}></Route>}
             {showInvoices && <Route path="/export-jobs" element={<ExportJobsdiv />}></Route>}
             {isSuperuser && <Route path="/admin" element={<Admindiv />}></Route>}

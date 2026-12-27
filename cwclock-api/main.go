@@ -66,6 +66,7 @@ func main() {
 	projectStore := store.NewProjectStore(pool)
 	taskStore := store.NewTaskStore(pool)
 	timeEntryStore := store.NewTimeEntryStore(pool)
+	additionalCostStore := store.NewAdditionalCostStore(pool)
 	holidayStore := store.NewHolidayStore(pool)
 	apiKeyStore := store.NewApiKeyStore(pool)
 	invoiceStore := store.NewInvoiceStore(pool)
@@ -132,7 +133,8 @@ func main() {
 	reportHandler := handlers.NewReportHandler(orgStore, clientStore, projectStore, timeEntryStore, userStore, cfg.MaxReportSize)
 	apiKeyHandler := handlers.NewApiKeyHandler(apiKeyStore, auditStore)
 	configHandler := handlers.NewConfigHandler(orgStore, cfg.APIBaseURL)
-	invoiceHandler := handlers.NewInvoiceHandler(invoiceStore, orgStore, clientStore, projectStore, timeEntryStore, userStore, cfg.MaxReportSize, mailer, reportHandler, mailCounterStore, cfg.MailLimit).WithNotifier(discord)
+	invoiceHandler := handlers.NewInvoiceHandler(invoiceStore, orgStore, clientStore, projectStore, timeEntryStore, additionalCostStore, userStore, cfg.MaxReportSize, mailer, reportHandler, mailCounterStore, cfg.MailLimit).WithNotifier(discord)
+	additionalCostHandler := handlers.NewAdditionalCostHandler(additionalCostStore, clientStore, auditStore).WithNotifier(discord)
 	currencyHandler := handlers.NewCurrencyHandler(currencyStore)
 	countryHandler := handlers.NewCountryHandler(countryStore)
 	fieldHandler := handlers.NewFieldHandler(fieldStore)
@@ -203,6 +205,7 @@ func main() {
 		userHandler, orgHandler, clientHandler, projectHandler, taskHandler, timeEntryHandler, reportHandler, adminHandler, mfaHandler, importHandler, apiKeyHandler, configHandler, invoiceHandler,
 		currencyHandler, countryHandler, fieldHandler, oidcHandler, contactHandler, exportJobHandler, calendarFeedHandler, aiHandler, aiDownloadHandler,
 		holidayHandler, workingDayHandler,
+		additionalCostHandler,
 		orgStore, userStore, apiKeyStore, cfg.JWTSecret, cfg.ActivationMode, cfg.CorsEnabled, cfg.CorsAllowedOrigins, cfg.Version, cfg.ManifestPath,
 		tel, met.Observe, met.Handler,
 		sessionStore, ipBanHandler, enricher, banAlerter, onServerError,

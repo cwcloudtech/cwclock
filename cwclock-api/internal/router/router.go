@@ -39,6 +39,7 @@ func New(
 	aiDownloadHandler *handlers.AIDownloadHandler,
 	holidayHandler *handlers.HolidayHandler,
 	workingDayHandler *handlers.WorkingDayHandler,
+	additionalCostHandler *handlers.AdditionalCostHandler,
 	orgs *store.OrgStore,
 	users *store.UserStore,
 	apiKeys middleware.ApiKeyVerifier,
@@ -410,6 +411,18 @@ func New(
 					r.Post("/{invoiceId}/send", invoiceHandler.SendEmail)
 					r.Put("/{invoiceId}", invoiceHandler.UpdateStatus)
 					r.Delete("/{invoiceId}", invoiceHandler.Delete)
+				})
+
+				// Additional costs: flat one-off amounts billed to a client for
+				// a day, turned into extra invoice lines at generation. Owner/
+				// admin-only, like invoices, since managing them sets what a
+				// client is billed.
+				r.Route("/additional-costs", func(r chi.Router) {
+					r.Use(middleware.RequireRole(models.RoleAdmin))
+					r.Get("/", additionalCostHandler.List)
+					r.Post("/", additionalCostHandler.Create)
+					r.Put("/{costId}", additionalCostHandler.Update)
+					r.Delete("/{costId}", additionalCostHandler.Delete)
 				})
 
 				// Export jobs are owner/admin-only for managing schedules

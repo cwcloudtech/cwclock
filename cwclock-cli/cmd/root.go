@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cwclock/cmd/additionalcost"
 	"cwclock/cmd/admin"
 	"cwclock/cmd/ai"
 	"cwclock/cmd/bootstrap"
@@ -65,5 +66,6 @@ func init() {
 	rootCmd.AddCommand(project.ProjectCmd)
 	rootCmd.AddCommand(job.JobCmd)
 	rootCmd.AddCommand(invoice.InvoiceCmd)
+	rootCmd.AddCommand(additionalcost.AdditionalCostCmd)
 	rootCmd.AddCommand(admin.AdminCmd)
 }

@@ -77,6 +77,22 @@ func BuildInvoiceLineItems(entries []models.TimeEntry, projects map[string]model
 // is the sum of every line's amount, project or subdivision alike - and
 // applies the client's VAT rate on top (0 when the client is VAT-exempt,
 // i.e. VATRate <= 0).
+// AdditionalCostLineItems turns a client's additional costs into invoice line
+// items: one row each, described "Additional cost - {label}", quantity 1, the
+// cost's HT amount. They are billed on top of the project/time rows, and the
+// client's VAT applies to them the same way (InvoiceVATTotals sums every row).
+func AdditionalCostLineItems(costs []models.AdditionalCost) []InvoiceLineItem {
+	items := make([]InvoiceLineItem, 0, len(costs))
+	for _, c := range costs {
+		items = append(items, InvoiceLineItem{
+			Description: "Additional cost - " + c.Label,
+			Quantity:    1,
+			TotalHT:     c.AmountHT,
+		})
+	}
+	return items
+}
+
 func InvoiceVATTotals(items []InvoiceLineItem, client models.Client) (totalHT, totalVAT, totalTTC float64) {
 	for _, it := range items {
 		totalHT += it.TotalHT

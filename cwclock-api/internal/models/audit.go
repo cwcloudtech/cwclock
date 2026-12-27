@@ -110,6 +110,13 @@ const (
 	AuditHolidayCreated = "holiday.created"
 	AuditHolidayUpdated = "holiday.updated"
 	AuditHolidayDeleted = "holiday.deleted"
+	// Additional costs - flat one-off amounts billed to a client for a day,
+	// independent of time records. Like records and projects they are billable
+	// facts an invoice is built from, so who added, changed or removed one has
+	// to stay answerable after the row is gone.
+	AuditAdditionalCostCreated = "additionalCost.created"
+	AuditAdditionalCostUpdated = "additionalCost.updated"
+	AuditAdditionalCostDeleted = "additionalCost.deleted"
 )
 
 // Audit subject types - what the action's subject_id points at.
@@ -128,6 +135,8 @@ const (
 	AuditSubjectAIConnection = "aiConnection"
 	// AuditSubjectHoliday is a row of the public-holiday decision table.
 	AuditSubjectHoliday = "holiday"
+	// AuditSubjectAdditionalCost is a flat cost billed to a client.
+	AuditSubjectAdditionalCost = "additionalCost"
 )
 
 // AuditActions and AuditSubjectTypes are the constants above as lists, for
@@ -195,6 +204,9 @@ var AuditActions = []string{
 	AuditHolidayCreated,
 	AuditHolidayUpdated,
 	AuditHolidayDeleted,
+	AuditAdditionalCostCreated,
+	AuditAdditionalCostUpdated,
+	AuditAdditionalCostDeleted,
 }
 
 var AuditSubjectTypes = []string{
@@ -210,6 +222,7 @@ var AuditSubjectTypes = []string{
 	AuditSubjectExportJob,
 	AuditSubjectAIConnection,
 	AuditSubjectHoliday,
+	AuditSubjectAdditionalCost,
 }
 
 // AuditEntry is one recorded act, as the superadmin screen reads it.

@@ -64,6 +64,7 @@ const (
 	CodeMustOwnTargetOrg            = "errors.mustOwnTargetOrg"
 	CodeInvalidClientForOrg         = "errors.invalidClientForOrg"
 	CodeInvalidProjectForOrg        = "errors.invalidProjectForOrg"
+	CodeInvalidAdditionalCost       = "errors.invalidAdditionalCost"
 	CodeInvalidCountry              = "errors.invalidCountry"
 	CodeInvalidExternalConnection   = "errors.invalidExternalConnection"
 	CodeDuplicateExternalConnection = "errors.duplicateExternalConnection"
