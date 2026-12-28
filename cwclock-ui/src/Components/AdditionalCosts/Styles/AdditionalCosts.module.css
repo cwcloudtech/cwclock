@@ -100,6 +100,18 @@
   margin-top: 8px;
 }
 
+/* The client AutocompleteSelect sits in a vertical form field (its own label
+   is above it), so stretch its trigger to the field width and left-align the
+   placeholder/selected name instead of the toolbar's space-between layout. */
+.clientSelect,
+.clientSelect button {
+  width: 100%;
+}
+
+.clientSelect button {
+  justify-content: flex-start;
+}
+
 @media (max-width: 768px) {
   .costRow {
     grid-template-columns: 1fr;

@@ -24,6 +24,24 @@ export const listAdditionalCostsApi = (orgId, token) => async (dispatch) => {
   }
 };
 
+// fetchLatestAdditionalCostDayApi resolves the organization's most recent
+// additional-cost day ("YYYY-MM-DD"), or null when there are none. The list
+// endpoint orders by day DESC, so the first item carries the latest day.
+// Doesn't touch the shared list state (unlike listAdditionalCostsApi): it's a
+// lookup the invoice screen uses to extend its default period end past the
+// last time entry, so a freshly-added cost (dated today) still falls inside
+// the billed period instead of being silently left off the invoice.
+export const fetchLatestAdditionalCostDayApi = (orgId, token) => async () => {
+  try {
+    const { data } = await axios.get(`${process.env.REACT_APP_APIURL}/v1/organizations/${orgId}/additional-costs`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return data?.[0]?.day ?? null;
+  } catch (e) {
+    return null;
+  }
+};
+
 export const createAdditionalCostApi = (orgId, costData, token) => async (dispatch) => {
   dispatch({ type: AdditionalCostLOADING });
   try {

@@ -39,6 +39,12 @@ const AutocompleteSelect = ({ label, placeholder, options, value, onChange, disa
             placeholder={t("common.search")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            // Enter in the filter box must never submit a surrounding <form>
+            // (this dropdown can live inside one, e.g. the additional-cost
+            // modal); it only narrows the list, so swallow it.
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.preventDefault();
+            }}
             autoFocus
           />
           <div className={styles.list}>

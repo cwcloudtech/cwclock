@@ -4,6 +4,7 @@ import { useI18n } from "../../i18n/I18nContext";
 import Modal from "../common/Modal";
 import Button from "../common/Button";
 import RequiredMark from "../common/RequiredMark";
+import AutocompleteSelect from "../common/AutocompleteSelect";
 import styles from "./Styles/AdditionalCosts.module.css";
 
 // today returns the local date as YYYY-MM-DD, the shape a native date input
@@ -80,23 +81,20 @@ const AdditionalCostModal = ({ show, cost, onSave, onClose }: any) => {
     <Modal show={show} title={cost ? t("additionalCosts.editCost") : t("additionalCosts.newCost")} onClose={onClose}>
       <form onSubmit={handleSubmit} className={styles.form}>
         <div className="cw-field">
-          <label htmlFor="ac-client" className="cw-label">
+          <label className="cw-label">
             {t("additionalCosts.client")}
             <RequiredMark />
           </label>
-          <select
-            id="ac-client"
-            className="cw-input"
+          <AutocompleteSelect
+            label=""
+            placeholder={t("additionalCosts.selectClient")}
+            options={[...clients]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((c) => ({ value: c.id, label: c.name }))}
             value={formData.clientId}
-            onChange={(e) => setFormData({ ...formData, clientId: e.target.value })}
-          >
-            <option value="">{t("additionalCosts.selectClient")}</option>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => setFormData({ ...formData, clientId: v })}
+            className={styles.clientSelect}
+          />
           {errors.clientId && <p className="cw-error">{errors.clientId}</p>}
         </div>
 

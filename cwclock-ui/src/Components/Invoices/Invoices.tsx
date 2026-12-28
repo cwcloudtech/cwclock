@@ -20,6 +20,7 @@ import { listClientsApi } from "../../Redux/Clients/Client.actions";
 import { listProjectsApi } from "../../Redux/Projects/Project.actions";
 import { listMembersApi } from "../../Redux/Organizations/Org.actions";
 import { fetchLatestEntryDayApi } from "../../Redux/Tasks/Task.actions";
+import { fetchLatestAdditionalCostDayApi } from "../../Redux/AdditionalCosts/AdditionalCost.actions";
 import {
   listInvoicesApi,
   previewInvoiceApi,
@@ -193,16 +194,28 @@ const Invoices = () => {
     }
   }, [dispatch, currentOrgId, user.token]);
 
-  // Defaults the date range's end to the user's most recently logged time
-  // entry instead of today, so the preselected month reflects their last
-  // activity rather than the real current date. Only applies once, and only
-  // if the range is still untouched by the time it resolves.
+  // Defaults the date range's end to the organization's most recent activity
+  // instead of today, so the preselected month reflects the last activity
+  // rather than the real current date. "Activity" spans both the most recently
+  // logged time entry AND the most recent additional cost (whichever is later):
+  // a cost is billed only when its day falls inside the invoice period, so
+  // anchoring on time entries alone would end the default period before a
+  // freshly-added cost (dated today) and silently leave it off the invoice.
+  // Only applies once, and only if the range is still untouched by the time it
+  // resolves.
   useEffect(() => {
     if (!currentOrgId) return;
     let cancelled = false;
-    dispatch(fetchLatestEntryDayApi(currentOrgId, user.token)).then((day) => {
-      if (cancelled || !day || rangeTouchedRef.current) return;
-      setRangeState(defaultRange(t, fromISODate(day)));
+    Promise.all([
+      dispatch(fetchLatestEntryDayApi(currentOrgId, user.token)),
+      dispatch(fetchLatestAdditionalCostDayApi(currentOrgId, user.token)),
+    ]).then(([entryDay, costDay]) => {
+      if (cancelled || rangeTouchedRef.current) return;
+      // "YYYY-MM-DD" sorts lexically the same as chronologically, so the max
+      // of the non-null days is the organization's latest activity.
+      const latest = [entryDay, costDay].filter(Boolean).sort().pop();
+      if (!latest) return;
+      setRangeState(defaultRange(t, fromISODate(latest)));
     });
     return () => {
       cancelled = true;
