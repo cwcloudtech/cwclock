@@ -15,10 +15,15 @@ import (
 	"cwclock-api/internal/utils"
 )
 
+// webCLITokenTTL is the lifetime of a Web CLI terminal's API key: two hours,
+// the same ceiling the modal enforces by revoking the key when it closes.
+const webCLITokenTTL = 2 * time.Hour
+
 // apiKeyStore is what the API-key endpoints need from *store.ApiKeyStore.
 type apiKeyStore interface {
 	ListByUser(ctx context.Context, userID string) ([]models.ApiKey, error)
 	Create(ctx context.Context, userID, description string, expiresAt *time.Time) (models.ApiKey, string, error)
+	CreateWebCLIKey(ctx context.Context, userID string, ttl time.Duration) (models.ApiKey, string, error)
 	Delete(ctx context.Context, userID, id string) error
 }
 
@@ -76,6 +81,14 @@ func (h *ApiKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The web-cli- prefix is reserved for the Web CLI terminal's own
+	// short-lived keys, which are purged once expired: a user key carrying it
+	// could be swept away (same reason as the ai-agent- prefix above).
+	if models.IsWebCLIKey(strings.TrimSpace(p.Description)) {
+		writeError(w, http.StatusBadRequest, "This description prefix is reserved", CodeApiKeyReservedPrefix)
+		return
+	}
+
 	var expiresAt *time.Time
 	if p.ExpiresAt != nil && utils.IsNotBlank(*p.ExpiresAt) {
 		t, err := time.Parse(time.RFC3339, *p.ExpiresAt)
@@ -103,6 +116,40 @@ func (h *ApiKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:   key.CreatedAt,
 		Token:       token,
 	})
+}
+
+// terminalTokenResponse is what the Web CLI terminal gets: the key's id (so the
+// modal can revoke it on close) and the plaintext token the WASM CLI
+// authenticates with (X-Api-Key), plus how long it lasts.
+type terminalTokenResponse struct {
+	ID        string `json:"id"`
+	Token     string `json:"token"`
+	ExpiresIn int    `json:"expiresIn"`
+}
+
+// TerminalToken mints a short-lived (2h) API key for a Web CLI terminal of the
+// interface and returns its plaintext once. Like the external prompt's key, it
+// answers a working credential in clear, so it takes a signed-in session only:
+// an API key can't mint another one (an X-Api-Key request is refused), which
+// also means a non-interactive caller - with no modal to revoke it on close -
+// can't open one. The modal revokes the key through the normal Delete when it
+// closes; a leftover one is bounded by the 2h expiry and purged on the next open.
+func (h *ApiKeyHandler) TerminalToken(w http.ResponseWriter, r *http.Request) {
+	userID, _ := middleware.UserIDFromContext(r.Context())
+	if utils.IsNotBlank(r.Header.Get("X-Api-Key")) {
+		writeError(w, http.StatusForbidden, "This action requires a signed-in session, not an API key", CodeSessionRequired)
+		return
+	}
+
+	key, token, err := h.keys.CreateWebCLIKey(r.Context(), userID, webCLITokenTTL)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	h.record(r, models.AuditApiKeyCreated, models.AuditSubjectApiKey, key.ID,
+		map[string]any{"description": key.Description})
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusCreated, terminalTokenResponse{ID: key.ID, Token: token, ExpiresIn: int(webCLITokenTTL.Seconds())})
 }
 
 func (h *ApiKeyHandler) Delete(w http.ResponseWriter, r *http.Request) {

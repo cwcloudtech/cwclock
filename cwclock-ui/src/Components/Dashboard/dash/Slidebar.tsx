@@ -12,6 +12,7 @@ import Tooltip from "../../common/Tooltip";
 import useAppVersion from "../../common/useAppVersion";
 import isAndroidDevice from "../../common/isAndroidDevice";
 import AndroidQrModal from "../../common/AndroidQrModal";
+import WebCliModal from "../../WebCli/WebCliModal";
 import { useTheme } from "../../common/ThemeContext";
 import { useI18n, LANGUAGES } from "../../../i18n/I18nContext";
 import logo from "../../../assets/images/cwclock-logo.svg";
@@ -51,6 +52,7 @@ const Slidebar = () => {
     setShowEditProfile(true);
   };
   const [showAndroidQr, setShowAndroidQr] = useState(false);
+  const [showWebCli, setShowWebCli] = useState(false);
   const appVersion = useAppVersion();
   const androidDownloadUrl = appVersion
     ? process.env.REACT_APP_MOBILE_URL_PATTERN.replace("{version}", appVersion)
@@ -310,6 +312,7 @@ const Slidebar = () => {
         focusSection={profileFocus}
       />
       <AndroidQrModal show={showAndroidQr} onClose={() => setShowAndroidQr(false)} url={androidDownloadUrl} />
+      <WebCliModal show={showWebCli} onClose={() => setShowWebCli(false)} />
 
       <div className={styles.Slideflex}>
         <div className={`${styles.sidebarCol} ${expanded ? styles.sidebarColExpanded : ""}`}>
@@ -318,7 +321,7 @@ const Slidebar = () => {
               {expanded ? <FaChevronLeft /> : <FaChevronRight />}
             </button>
           </Tooltip>
-          <SidebarNav expanded={expanded} isSuperuser={isSuperuser} showInvoices={showInvoices} />
+          <SidebarNav expanded={expanded} isSuperuser={isSuperuser} showInvoices={showInvoices} onOpenWebCli={() => setShowWebCli(true)} />
         </div>
         <div className={styles.pages}>
           <Routes>

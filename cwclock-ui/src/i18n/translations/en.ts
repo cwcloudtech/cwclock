@@ -116,6 +116,7 @@ const en = {
     holidays: "Public holidays",
     assistant: "AI assistant",
     aiPrompt: "AI prompt",
+    webCli: "Web CLI",
   },
   auth: {
     doesNotHaveAccount: "Doesn't have an account?",
@@ -649,6 +650,16 @@ const en = {
     warning: "This prompt holds an API key ({{name}}) that gives all your rights on CWClock: only paste it in a chat you trust.",
     expiration: "It expires on {{date}}, or as soon as you open this page again.",
     manageKeys: "Manage API keys",
+  },
+  webCli: {
+    welcome: "Type {{cmd}} to start, or `help`. Runs as you, with a temporary key that expires when you close this window.",
+    help: "Commands: cwclock <...> (the CLI), help, clear (Ctrl+L), history, exit. Example: {{cmd}}",
+    loading: "Loading the CLI…",
+    tokenError: "Could not get a terminal session. Close and reopen the terminal.",
+    notFound: "command not found — only cwclock, help, clear, history and exit are available here",
+    runningHint: "running… (Ctrl+C to stop)",
+    stop: "Stop",
+    clear: "Clear",
   },
   apiKeys: {
     title: "API Keys",

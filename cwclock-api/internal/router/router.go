@@ -169,6 +169,12 @@ func New(
 						r.Delete("/{id}", apiKeyHandler.Delete)
 					})
 
+					// A 2-hour API key for a Web CLI terminal (the cwclock CLI
+					// in WebAssembly). Session-only, revoked when the modal
+					// closes; its id comes back so the modal can delete it via
+					// the api-keys route above.
+					r.Post("/me/terminal-token", apiKeyHandler.TerminalToken)
+
 					// Builds the downloadable CLI config file / QR code for an
 					// API key, from a token the caller passes in - see
 					// ConfigHandler for why this can't look one up by id. POST

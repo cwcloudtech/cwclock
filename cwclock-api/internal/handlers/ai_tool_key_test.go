@@ -249,6 +249,49 @@ func TestApiKeyCreateRefusesTheReservedPrefix(t *testing.T) {
 	}
 }
 
+// A Web CLI terminal token takes a signed-in session: an X-Api-Key request is
+// refused, so an API key can't mint a terminal credential (no modal would ever
+// revoke it).
+func TestTerminalTokenRefusesApiKeyAuth(t *testing.T) {
+	h := NewApiKeyHandler(&fakeApiKeys{}, nil)
+	req := asUser(httptest.NewRequest(http.MethodPost, "/v1/users/me/terminal-token", nil), "u1")
+	req.Header.Set("X-Api-Key", "some-key")
+	rec := httptest.NewRecorder()
+	h.TerminalToken(rec, req)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), CodeSessionRequired) {
+		t.Errorf("status %d body %s; want 403 %s", rec.Code, rec.Body.String(), CodeSessionRequired)
+	}
+}
+
+// From a session it mints a web-cli-* key and returns its id (to revoke on
+// close), the plaintext token and the 2h lifetime.
+func TestTerminalTokenMintsShortLivedKey(t *testing.T) {
+	keys := &fakeApiKeys{}
+	h := NewApiKeyHandler(keys, nil)
+	req := asUser(httptest.NewRequest(http.MethodPost, "/v1/users/me/terminal-token", nil), "u1")
+	rec := httptest.NewRecorder()
+	h.TerminalToken(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status %d body %s; want 201", rec.Code, rec.Body.String())
+	}
+	var out terminalTokenResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if out.ID == "" || out.Token == "" {
+		t.Errorf("want a key id and token, got %+v", out)
+	}
+	if out.ExpiresIn != int((2 * time.Hour).Seconds()) {
+		t.Errorf("expiresIn = %d; want %d", out.ExpiresIn, int((2 * time.Hour).Seconds()))
+	}
+	if len(keys.keys) != 1 || !models.IsWebCLIKey(keys.keys[0].Description) {
+		t.Errorf("want one web-cli-* key minted, got %+v", keys.keys)
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("Cache-Control = %q; want no-store", rec.Header().Get("Cache-Control"))
+	}
+}
+
 // fakeApiKeys is an in-memory API-key store for the API-key endpoints.
 type fakeApiKeys struct {
 	keys []models.ApiKey
@@ -268,6 +311,13 @@ func (f *fakeApiKeys) Create(_ context.Context, userID, description string, expi
 	k := models.ApiKey{ID: "new", UserID: userID, Description: description, ExpiresAt: expiresAt}
 	f.keys = append(f.keys, k)
 	return k, "token", nil
+}
+
+func (f *fakeApiKeys) CreateWebCLIKey(_ context.Context, userID string, ttl time.Duration) (models.ApiKey, string, error) {
+	expiresAt := time.Now().Add(ttl)
+	k := models.ApiKey{ID: "web-cli", UserID: userID, Description: models.WebCLIKeyPrefix + "abc123", ExpiresAt: &expiresAt}
+	f.keys = append(f.keys, k)
+	return k, "web-cli-token", nil
 }
 
 func (f *fakeApiKeys) Delete(_ context.Context, userID, id string) error {

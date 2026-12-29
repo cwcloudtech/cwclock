@@ -1,7 +1,7 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
 import { FiClock, FiKey, FiCalendar, FiTerminal } from "react-icons/fi";
-import { FaFileAlt, FaRegUserCircle, FaBuilding, FaUserShield, FaChartBar, FaFileInvoiceDollar, FaDownload, FaClipboardList, FaNetworkWired, FaRegCalendarCheck, FaRobot, FaCoins } from "react-icons/fa";
+import { FaFileAlt, FaRegUserCircle, FaBuilding, FaUserShield, FaChartBar, FaFileInvoiceDollar, FaDownload, FaClipboardList, FaNetworkWired, FaRegCalendarCheck, FaRobot, FaCoins, FaTerminal } from "react-icons/fa";
 import { FaBuildingShield } from "react-icons/fa6";
 import Tooltip from "../../common/Tooltip";
 import useAppVersion from "../../common/useAppVersion";
@@ -26,6 +26,10 @@ const aiItems = [
   { to: "/dashboard/ai-prompt", labelKey: "nav.aiPrompt", Icon: FiTerminal },
 ];
 
+// The Web CLI opens a modal (the cwclock CLI in WebAssembly) rather than
+// navigating, so it carries an `action` instead of a `to`.
+const webCliItem = { action: "web-cli", labelKey: "nav.webCli", Icon: FaTerminal };
+
 const adminItems = [
   { to: "/dashboard/admin", labelKey: "nav.users", Icon: FaUserShield },
   { to: "/dashboard/admin/organizations", labelKey: "nav.organizationsAdmin", Icon: FaBuildingShield },
@@ -40,13 +44,14 @@ const adminItems = [
 // and Export Jobs only show for an admin/owner of the current organization
 // (showInvoices), unlike the admin section below which is
 // global-superuser-only (isSuperuser).
-const SidebarNav = ({ expanded, isSuperuser, showInvoices }: any) => {
+const SidebarNav = ({ expanded, isSuperuser, showInvoices, onOpenWebCli }: any) => {
   const { t } = useI18n();
   const appVersion = useAppVersion();
   // items = [timeTracker, calendar, reports, organizations, clients, projects, apiKeys].
   // Calendar comes before the AI items; Additional costs sits right after
   // Calendar (admin/owner only, like invoices). Invoices + Export Jobs keep
-  // their slot before Reports, also admin/owner only.
+  // their slot before Reports, also admin/owner only. Web CLI follows the AI
+  // items (it is the cwclock CLI as a terminal), available to every user.
   const afterCalendar = showInvoices ? [additionalCostsItem] : [];
   const billingItems = showInvoices ? [invoicesItem, exportJobsItem] : [];
   let links = [
@@ -54,6 +59,7 @@ const SidebarNav = ({ expanded, isSuperuser, showInvoices }: any) => {
     items[1], // calendar
     ...afterCalendar, // additional costs
     ...aiItems, // AI assistant, AI prompt
+    webCliItem, // Web CLI (modal)
     items[2], // reports
     ...billingItems, // invoices, export jobs
     ...items.slice(3), // organizations, clients, projects, api keys
@@ -61,8 +67,23 @@ const SidebarNav = ({ expanded, isSuperuser, showInvoices }: any) => {
   if (isSuperuser) links = [...links, ...adminItems];
   return (
     <nav className={styles.nav}>
-      {links.map(({ to, labelKey, Icon }: any) => {
+      {links.map(({ to, action, labelKey, Icon }: any) => {
         const label = t(labelKey);
+        const inner = (
+          <>
+            <Icon className={styles.icon} />
+            {expanded && <span className={styles.label}>{label}</span>}
+          </>
+        );
+        if (action === "web-cli") {
+          return (
+            <Tooltip key="web-cli" label={expanded ? null : label} position="right" className={styles.tooltipWrapper}>
+              <button type="button" className={`${styles.link} ${styles.linkButton}`} onClick={onOpenWebCli}>
+                {inner}
+              </button>
+            </Tooltip>
+          );
+        }
         return (
           <Tooltip key={to} label={expanded ? null : label} position="right" className={styles.tooltipWrapper}>
             <NavLink
@@ -70,8 +91,7 @@ const SidebarNav = ({ expanded, isSuperuser, showInvoices }: any) => {
               end
               className={({ isActive }: any) => `${styles.link} ${isActive ? styles.linkActive : ""}`}
             >
-              <Icon className={styles.icon} />
-              {expanded && <span className={styles.label}>{label}</span>}
+              {inner}
             </NavLink>
           </Tooltip>
         );

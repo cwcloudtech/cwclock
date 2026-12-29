@@ -103,6 +103,27 @@ func (s *ApiKeyStore) RenewPromptKey(ctx context.Context, userID string, ttl tim
 	return k, token, nil
 }
 
+// CreateWebCLIKey mints a short-lived API key for a Web CLI terminal, valid for
+// ttl, and returns it with its plaintext token. Each terminal gets its own key
+// (a random suffix on the reserved WebCLIKeyPrefix) so several open terminals
+// never clobber one another; the modal revokes it on close. The user's own
+// web-cli-* keys that have already expired are purged first, cleaning up any a
+// failed close-time revocation left behind.
+func (s *ApiKeyStore) CreateWebCLIKey(ctx context.Context, userID string, ttl time.Duration) (models.ApiKey, string, error) {
+	suffix, err := generateToken()
+	if err != nil {
+		return models.ApiKey{}, utils.EMPTY, err
+	}
+	if _, err := s.PurgeExpiredByPrefix(ctx, userID, models.WebCLIKeyPrefix); err != nil {
+		return models.ApiKey{}, utils.EMPTY, err
+	}
+	// suffix is 64 hex chars; the first 12 keep the description short while
+	// staying unique enough to tell concurrent terminals apart in the list.
+	return s.Create(ctx, userID, models.WebCLIKeyPrefix+suffix[:12], ptrTime(time.Now().Add(ttl)))
+}
+
+func ptrTime(t time.Time) *time.Time { return &t }
+
 // ListByUser returns userID's API keys, most recently created first. The AI
 // assistant's own short-lived ai-agent-* tool keys are listed too, so the user
 // sees them and can revoke one through the normal Delete.

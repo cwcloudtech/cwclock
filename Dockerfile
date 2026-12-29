@@ -25,6 +25,19 @@ COPY cwclock-api/ ./
 COPY manifest.json ./manifest.json
 RUN CGO_ENABLED=0 go build -o /out/cwclock-api .
 
+# Stage cli-wasm build: the cwclock CLI compiled to WebAssembly for the Web CLI
+# terminal of the interface (served at /cli/ by the ui stage). web.sh writes
+# cwclock.wasm.gz (the program) and wasm_exec.js (the Go runtime glue); the UI
+# ships the static /cli/worker.js that loads them.
+FROM golang:${GOLANG_IMAGE_TAG} AS cli-wasm-build
+RUN apk add --no-cache gzip
+WORKDIR /app
+COPY cwclock-cli/go.mod cwclock-cli/go.sum ./
+RUN go mod download
+COPY cwclock-cli/ ./
+COPY VERSION /VERSION
+RUN sh ./web.sh /out "$(cat /VERSION)"
+
 # Stage mobile build (android only)
 # Rewritten from React Native to Flutter in ai-instruct-118, after repeated
 # RN/Kotlin/Gradle toolchain incompatibilities (ai-instruct-115/116/117) -
@@ -73,6 +86,9 @@ ENTRYPOINT ["/usr/local/bin/cwclock-api"]
 FROM nginx:${NGINX_IMAGE_TAG} AS ui
 COPY --from=ui-build /app/build /usr/share/nginx/html
 COPY --from=ui-build /app/manifest.json /usr/share/nginx/html/manifest.json
+# The Web CLI WebAssembly program + Go runtime glue, next to the committed
+# /cli/worker.js that came from the UI build.
+COPY --from=cli-wasm-build /out/ /usr/share/nginx/html/cli/
 COPY .docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY .docker/nginx/docker-entrypoint.sh /docker-entrypoint.sh
 

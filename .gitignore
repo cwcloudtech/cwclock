@@ -38,3 +38,9 @@ mobile-release.keystore
 
 # AI-assistant generated, short-lived report/invoice downloads (ai-instruct-132)
 cwclock-api/storage/
+
+# Web CLI WebAssembly build artifacts (built by cwclock-cli/web.sh and the
+# Docker cli-wasm stage); only public/cli/worker.js is source and committed.
+cwclock-ui/public/cli/cwclock.wasm
+cwclock-ui/public/cli/cwclock.wasm.gz
+cwclock-ui/public/cli/wasm_exec.js

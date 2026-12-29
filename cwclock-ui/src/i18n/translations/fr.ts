@@ -116,6 +116,7 @@ const fr = {
     holidays: "Jours fériés",
     assistant: "Assistant IA",
     aiPrompt: "Prompt IA",
+    webCli: "CLI web",
   },
   auth: {
     doesNotHaveAccount: "Vous n'avez pas de compte ?",
@@ -650,6 +651,16 @@ const fr = {
     warning: "Ce prompt contient une clé API ({{name}}) qui donne tous vos droits sur CWClock : ne le collez que dans un chat de confiance.",
     expiration: "Elle expire le {{date}}, ou dès que vous rouvrez cette page.",
     manageKeys: "Gérer les clés API",
+  },
+  webCli: {
+    welcome: "Tapez {{cmd}} pour commencer, ou `help`. S'exécute en votre nom, avec une clé temporaire qui expire à la fermeture de cette fenêtre.",
+    help: "Commandes : cwclock <...> (la CLI), help, clear (Ctrl+L), history, exit. Exemple : {{cmd}}",
+    loading: "Chargement de la CLI…",
+    tokenError: "Impossible d'obtenir une session de terminal. Fermez puis rouvrez le terminal.",
+    notFound: "commande introuvable — seules cwclock, help, clear, history et exit sont disponibles ici",
+    runningHint: "en cours… (Ctrl+C pour arrêter)",
+    stop: "Arrêter",
+    clear: "Effacer",
   },
   apiKeys: {
     title: "Clés API",

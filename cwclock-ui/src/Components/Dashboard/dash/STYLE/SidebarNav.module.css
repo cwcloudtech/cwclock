@@ -27,6 +27,17 @@
   color: var(--cw-text);
 }
 
+/* The Web CLI entry opens a modal rather than navigating, so it is a <button>
+   that must shed the native button chrome and match the nav links exactly. */
+.linkButton {
+  width: 100%;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
 .linkActive {
   background-color: var(--cw-primary-tint);
   color: var(--cw-primary-700);
