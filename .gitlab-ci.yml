@@ -1,7 +1,6 @@
 stages:
   - validate
   - pre-release
-  - publish
   - build
   - deploy
   - post
@@ -57,15 +56,6 @@ cli-test-release:
     - setsid ./ci/cli/test-release.sh
   tags:
     - imagesbuilder
-
-mirror:
-  stage: publish
-  script:
-    - setsid ./ci/common/mirror.sh
-  rules:
-    - if: $CI_COMMIT_BRANCH =~ /^main$/ && $CI_COMMIT_MESSAGE !~ /Brew formula update/i
-  tags:
-    - mirror
 
 build:
   stage: build
