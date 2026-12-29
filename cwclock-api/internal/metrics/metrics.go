@@ -7,6 +7,7 @@ package metrics
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -165,7 +166,9 @@ func Setup(
 	}
 
 	return &Metrics{
-		Handler:     promhttp.HandlerFor(registry, promhttp.HandlerOpts{Registry: registry}),
+		// A series that can't be served is logged and left out, the others are served.
+		Handler: promhttp.HandlerFor(registry, promhttp.HandlerOpts{Registry: registry, ErrorHandling: promhttp.ContinueOnError,
+			ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError)}),
 		Observe:     observe,
 		RecordAudit: recordAudit,
 		Shutdown: func(ctx context.Context) error {

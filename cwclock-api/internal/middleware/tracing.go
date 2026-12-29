@@ -5,6 +5,7 @@ import (
 	"cwclock-api/internal/utils"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -32,6 +33,22 @@ type ServerErrorReporter interface {
 	ReportServerError(detail string)
 }
 
+// UnmatchedRoute is the metrics' route of the requests no route serves (bots
+// trying addresses). Their path is only in the logs and traces: as a label,
+// each one would be a new series kept forever, and one that is not UTF-8 made
+// the whole metrics page answer 500.
+const UnmatchedRoute = "unmatched"
+
+// metricMethod keeps the metrics' methods to the known ones (a client can send
+// any word as a method, and each would be a series).
+func metricMethod(m string) string {
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return m
+	}
+	return "OTHER"
+}
+
 // Instrument starts a tracing span for every request, logs one line per
 // request via logger, and (if observe is non-nil) reports the call to
 // observe for metrics. The span/log/metrics all use the same resolved chi
@@ -44,17 +61,18 @@ func Instrument(tracer trace.Tracer, logger *slog.Logger, observe EndpointObserv
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			ctx, span := tracer.Start(r.Context(), r.Method+" "+r.URL.Path, trace.WithSpanKind(trace.SpanKindServer))
+			ctx, span := tracer.Start(r.Context(), r.Method+" "+strings.ToValidUTF8(r.URL.Path, "\uFFFD"), trace.WithSpanKind(trace.SpanKindServer))
 			defer span.End()
 
 			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 			next.ServeHTTP(rec, r.WithContext(ctx))
 			duration := time.Since(start)
 
-			route := r.URL.Path
+			// the raw path is the visitor's: bots send bytes that are not UTF-8
+			route, matched := strings.ToValidUTF8(r.URL.Path, "\uFFFD"), false
 			if rc := chi.RouteContext(r.Context()); rc != nil {
 				if p := rc.RoutePattern(); utils.IsNotBlank(p) {
-					route = p
+					route, matched = p, true
 				}
 			}
 
@@ -74,7 +92,11 @@ func Instrument(tracer trace.Tracer, logger *slog.Logger, observe EndpointObserv
 			logRequest(ctx, logger, r.Method, route, rec.status, duration)
 
 			if observe != nil {
-				observe(route, r.Method, rec.status, duration)
+				label := UnmatchedRoute
+				if matched {
+					label = route
+				}
+				observe(label, metricMethod(r.Method), rec.status, duration)
 			}
 			if onError != nil && rec.status >= 500 {
 				onError(r.Method, route, rec.status, CIDFromContext(r.Context()), rec.serverError)
