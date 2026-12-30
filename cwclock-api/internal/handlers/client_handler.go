@@ -20,7 +20,7 @@ type ClientHandler struct {
 	clients   *store.ClientStore
 	orgs      *store.OrgStore
 	countries *store.CountryStore
-	disc      *notify.Discord // [CLIENT] creation alert (optional)
+	disc      *notify.Notifier // [CLIENT] creation alert (optional)
 }
 
 func NewClientHandler(clients *store.ClientStore, orgs *store.OrgStore, countries *store.CountryStore, audit *store.AuditStore) *ClientHandler {
@@ -29,7 +29,7 @@ func NewClientHandler(clients *store.ClientStore, orgs *store.OrgStore, countrie
 
 // WithNotifier wires the Discord transport so a new client posts a [CLIENT] alert.
 // Optional and best-effort.
-func (h *ClientHandler) WithNotifier(disc *notify.Discord) *ClientHandler {
+func (h *ClientHandler) WithNotifier(disc *notify.Notifier) *ClientHandler {
 	h.disc = disc
 	return h
 }
@@ -159,7 +159,7 @@ func (h *ClientHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	h.record(r, models.AuditClientCreated, models.AuditSubjectClient, client.ID,
 		map[string]any{"name": client.Name})
-	notifyDiscord(h.disc, fmt.Sprintf("[CLIENT] :nerd: name = %s, id = %s, org = %s, by = %s", client.Name, client.ID, orgID, actingEmail(r)))
+	sendNotice(h.disc, fmt.Sprintf("[CLIENT] :nerd: name = %s, id = %s, org = %s, by = %s", client.Name, client.ID, orgID, actingEmail(r)))
 	writeJSON(w, http.StatusCreated, client)
 }
 

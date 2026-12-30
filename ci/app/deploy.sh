@@ -14,6 +14,7 @@ echo "JWT_SECRET=${JWT_SECRET}" > .env.cwclock.api
 # DISCORD_TOKEN isn't CWCLOCK_/CWCLOUD_-prefixed, so (like JWT_SECRET) it's written
 # explicitly here, from the runner's DISCORD_TOKEN_PUBLIC (mapped in compute-env.sh).
 echo "DISCORD_TOKEN=${DISCORD_TOKEN}" >> .env.cwclock.api
+echo "SLACK_TOKEN=${SLACK_TOKEN}" >> .env.cwclock.api
 env|grep -E "^(CWCLOCK|CWCLOUD)_[A-Z0-9_]*="|while read -r line; do
   echo "${line}" >> .env.cwclock.api
 done

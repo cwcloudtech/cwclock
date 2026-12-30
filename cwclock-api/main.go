@@ -81,23 +81,23 @@ func main() {
 
 	// Discord notifications (sign-in/out, bans, creations, cron, errors) + visitor
 	// geo enrichment. Both are best-effort and disabled (no-ops) without their config.
-	discord := notify.NewDiscord(cfg.DiscordToken)
+	notifier := notify.New(cfg.DiscordToken, cfg.SlackToken)
 	enricher := enrich.NewGeo(cfg.IPInfoToken).Enrich
 
 	// A deduped "[BAN] :rotating_light:" alert when a banned IP/user keeps hitting
 	// the API, and an "[ERROR] :fire:" alert on every 5xx. Nil (disabled) without a webhook.
 	var banAlerter *middleware.BanAlerter
 	var onServerError middleware.ErrorFunc
-	if discord.Enabled() {
+	if notifier.Enabled() {
 		banAlerter = middleware.NewBanAlerter(func(ctx context.Context, text string) {
-			_ = discord.SendText(ctx, text)
+			_ = notifier.SendText(ctx, text)
 		})
 		onServerError = func(method, route string, status int, cid, detail string) {
 			if detail == "" {
 				detail = "(no detail)"
 			}
 			go func() {
-				_ = discord.SendText(context.Background(),
+				_ = notifier.SendText(context.Background(),
 					fmt.Sprintf("[ERROR] :fire: %d on %s %s, cid = %s : %s", status, method, route, cid, detail))
 			}()
 		}
@@ -120,32 +120,32 @@ func main() {
 	}
 
 	userHandler := handlers.NewUserHandler(userStore, webauthnCredStore, auditStore, cfg.JWTSecret, cfg.MaxImageSize, cfg.ActivationMode, mailer, cfg.APIBaseURL, cfg.UIBaseURL, cfg.ConfirmationEmailTTL).
-		WithConn(sessionStore, enricher, discord)
-	orgHandler := handlers.NewOrganizationHandler(orgStore, userStore, countryStore, currencyStore, auditStore, cfg.MaxImageSize).WithNotifier(discord)
-	clientHandler := handlers.NewClientHandler(clientStore, orgStore, countryStore, auditStore).WithNotifier(discord)
-	projectHandler := handlers.NewProjectHandler(projectStore, clientStore, auditStore).WithNotifier(discord)
-	taskHandler := handlers.NewTaskHandler(taskStore, projectStore, auditStore).WithNotifier(discord)
-	timeEntryHandler := handlers.NewTimeEntryHandler(timeEntryStore, auditStore).WithNotifier(discord)
+		WithConn(sessionStore, enricher, notifier)
+	orgHandler := handlers.NewOrganizationHandler(orgStore, userStore, countryStore, currencyStore, auditStore, cfg.MaxImageSize).WithNotifier(notifier)
+	clientHandler := handlers.NewClientHandler(clientStore, orgStore, countryStore, auditStore).WithNotifier(notifier)
+	projectHandler := handlers.NewProjectHandler(projectStore, clientStore, auditStore).WithNotifier(notifier)
+	taskHandler := handlers.NewTaskHandler(taskStore, projectStore, auditStore).WithNotifier(notifier)
+	timeEntryHandler := handlers.NewTimeEntryHandler(timeEntryStore, auditStore).WithNotifier(notifier)
 	adminHandler := handlers.NewAdminHandler(userStore, webauthnCredStore, auditStore, cfg.MaxImageSize)
 	mfaHandler := handlers.NewMFAHandler(userStore, webauthnCredStore, auditStore, cfg.JWTSecret, cfg.ActivationMode, waInstance, mfaIssuer).
-		WithConn(sessionStore, enricher, discord)
+		WithConn(sessionStore, enricher, notifier)
 	importHandler := handlers.NewImportHandler(userStore, clientStore, projectStore, timeEntryStore, auditStore)
 	reportHandler := handlers.NewReportHandler(orgStore, clientStore, projectStore, timeEntryStore, userStore, cfg.MaxReportSize)
 	apiKeyHandler := handlers.NewApiKeyHandler(apiKeyStore, auditStore)
 	configHandler := handlers.NewConfigHandler(orgStore, cfg.APIBaseURL)
-	invoiceHandler := handlers.NewInvoiceHandler(invoiceStore, orgStore, clientStore, projectStore, timeEntryStore, additionalCostStore, userStore, cfg.MaxReportSize, mailer, reportHandler, mailCounterStore, cfg.MailLimit).WithNotifier(discord)
-	additionalCostHandler := handlers.NewAdditionalCostHandler(additionalCostStore, clientStore, auditStore).WithNotifier(discord)
+	invoiceHandler := handlers.NewInvoiceHandler(invoiceStore, orgStore, clientStore, projectStore, timeEntryStore, additionalCostStore, userStore, cfg.MaxReportSize, mailer, reportHandler, mailCounterStore, cfg.MailLimit).WithNotifier(notifier)
+	additionalCostHandler := handlers.NewAdditionalCostHandler(additionalCostStore, clientStore, auditStore).WithNotifier(notifier)
 	currencyHandler := handlers.NewCurrencyHandler(currencyStore)
 	countryHandler := handlers.NewCountryHandler(countryStore)
 	fieldHandler := handlers.NewFieldHandler(fieldStore)
 	oidcProviders := oidc.BuildProviders(cfg)
 	oidcHandler := handlers.NewOIDCHandler(oidcProviders, userStore, webauthnCredStore, auditStore, cfg.JWTSecret, cfg.APIBaseURL, cfg.UIBaseURL, cfg.OIDCKeycloakGroups, cfg.ActivationMode).
-		WithConn(sessionStore, enricher, discord)
-	contactHandler := handlers.NewContactHandler(contact.New(cfg.CWCloudAPIURL, cfg.CWCloudContactFormID)).WithNotifier(discord)
+		WithConn(sessionStore, enricher, notifier)
+	contactHandler := handlers.NewContactHandler(contact.New(cfg.CWCloudAPIURL, cfg.CWCloudContactFormID)).WithNotifier(notifier)
 
 	exportReportGenerator := handlers.NewExportReportGenerator(reportHandler, invoiceStore)
 	exportDelivery := handlers.NewExportDeliveryService(mailer, orgStore, mailCounterStore, cfg.MailLimit)
-	exportScheduler := scheduler.NewExportJobScheduler(exportJobStore, exportReportGenerator, exportDelivery).WithNotifier(discord)
+	exportScheduler := scheduler.NewExportJobScheduler(exportJobStore, exportReportGenerator, exportDelivery).WithNotifier(notifier)
 	if err := exportScheduler.Start(ctx); err != nil {
 		tel.Logger.Error("failed to start export job scheduler", "error", err)
 		panic(err)
@@ -153,7 +153,7 @@ func main() {
 	defer exportScheduler.Stop()
 	exportJobHandler := handlers.NewExportJobHandler(exportJobStore, exportScheduler, auditStore)
 	calendarFeedHandler := handlers.NewCalendarFeedHandler(userStore, timeEntryStore, projectStore, clientStore, auditStore, cfg.APIBaseURL)
-	ipBanHandler := handlers.NewIPBanHandler(sessionStore).WithNotifier(discord)
+	ipBanHandler := handlers.NewIPBanHandler(sessionStore).WithNotifier(notifier)
 
 	// The AI assistant (ai-instruct-132). The cwclock_api tool calls this very API
 	// over the loopback (never through the corporate proxy or the public URL), as the
@@ -176,12 +176,12 @@ func main() {
 		}
 	}
 	go aiDownloadStore.StartSweeper(ctx)
-	aiHandler := handlers.NewAIHandler(aiStore, userStore, orgStore, fmt.Sprintf("http://127.0.0.1:%s", cfg.Port), aiDownloadStore, auditStore).WithNotifier(discord).
+	aiHandler := handlers.NewAIHandler(aiStore, userStore, orgStore, fmt.Sprintf("http://127.0.0.1:%s", cfg.Port), aiDownloadStore, auditStore).WithNotifier(notifier).
 		WithToolKeys(apiKeyStore, cfg.AIToolKeyTTL).WithVersion(cfg.Version).
 		WithExternalPrompt(apiKeyStore, cfg.APIBaseURL)
 	aiDownloadHandler := handlers.NewAIDownloadHandler(aiDownloadStore)
 	holidayHandler := handlers.NewHolidayHandler(holidayStore, auditStore)
-	workingDayHandler := handlers.NewWorkingDayHandler(timeEntryStore, clientStore, orgStore, projectStore, holidayStore, auditStore).WithNotifier(discord)
+	workingDayHandler := handlers.NewWorkingDayHandler(timeEntryStore, clientStore, orgStore, projectStore, holidayStore, auditStore).WithNotifier(notifier)
 
 	met, err := metrics.Setup(ctx, metrics.Config{
 		Endpoint: cfg.OtelEndpoint,
@@ -215,9 +215,9 @@ func main() {
 	// the channel shows a deploy went through and which version is now up.
 	// Best-effort and off the main path (a slow/failed webhook must never hold
 	// up the listen).
-	if discord.Enabled() {
+	if notifier.Enabled() {
 		go func() {
-			_ = discord.SendText(context.Background(),
+			_ = notifier.SendText(context.Background(),
 				fmt.Sprintf("[START] :rocket: the cwclock API is up, version %s", cfg.Version))
 		}()
 	}

@@ -34,14 +34,14 @@ type WorkingDayHandler struct {
 	orgs     *store.OrgStore
 	projects *store.ProjectStore
 	holidays *store.HolidayStore
-	disc     *notify.Discord
+	disc     *notify.Notifier
 }
 
 func NewWorkingDayHandler(entries *store.TimeEntryStore, clients *store.ClientStore, orgs *store.OrgStore, projects *store.ProjectStore, holidays *store.HolidayStore, audit *store.AuditStore) *WorkingDayHandler {
 	return &WorkingDayHandler{auditor: newAuditor(audit), entries: entries, clients: clients, orgs: orgs, projects: projects, holidays: holidays}
 }
 
-func (h *WorkingDayHandler) WithNotifier(disc *notify.Discord) *WorkingDayHandler {
+func (h *WorkingDayHandler) WithNotifier(disc *notify.Notifier) *WorkingDayHandler {
 	h.disc = disc
 	return h
 }
@@ -266,7 +266,7 @@ func (h *WorkingDayHandler) Fill(w http.ResponseWriter, r *http.Request) {
 		"created": len(created),
 		"skipped": len(skipped),
 	})
-	notifyDiscord(h.disc, fmt.Sprintf("[RECORD] :calendar: filled %d working day(s) for %s / %s (%s..%s) by %s",
+	sendNotice(h.disc, fmt.Sprintf("[RECORD] :calendar: filled %d working day(s) for %s / %s (%s..%s) by %s",
 		len(created), client.Name, project.Name, holiday.DayKey(from), holiday.DayKey(to), actingEmail(r)))
 
 	writeJSON(w, http.StatusCreated, map[string]any{

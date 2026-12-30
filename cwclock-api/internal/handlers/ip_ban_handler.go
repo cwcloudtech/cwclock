@@ -28,7 +28,7 @@ const ipBanPageSize = 50
 // Ported from the sf-api admin IP endpoints.
 type IPBanHandler struct {
 	sessions *store.SessionStore
-	disc     *notify.Discord // [BAN]/[UNBAN] admin-action alerts (optional)
+	disc     *notify.Notifier // [BAN]/[UNBAN] admin-action alerts (optional)
 }
 
 func NewIPBanHandler(sessions *store.SessionStore) *IPBanHandler {
@@ -38,7 +38,7 @@ func NewIPBanHandler(sessions *store.SessionStore) *IPBanHandler {
 // WithNotifier wires the Discord transport so an admin ban/unban posts a
 // [BAN]/[UNBAN] alert. Optional and best-effort (a nil/disabled transport is a
 // no-op and never affects the moderation action).
-func (h *IPBanHandler) WithNotifier(disc *notify.Discord) *IPBanHandler {
+func (h *IPBanHandler) WithNotifier(disc *notify.Notifier) *IPBanHandler {
 	h.disc = disc
 	return h
 }
@@ -101,13 +101,13 @@ func (h *IPBanHandler) BanIP(w http.ResponseWriter, r *http.Request) {
 			writeStoreError(w, err)
 			return
 		}
-		notifyDiscord(h.disc, fmt.Sprintf("[BAN] :no_entry: ip = %s, motif = %s, by = %s", ip, p.Motif, actingEmail(r)))
+		sendNotice(h.disc, fmt.Sprintf("[BAN] :no_entry: ip = %s, motif = %s, by = %s", ip, p.Motif, actingEmail(r)))
 	case models.IPActionUnban:
 		if err := h.sessions.UnbanIp(r.Context(), ip); err != nil {
 			writeStoreError(w, err)
 			return
 		}
-		notifyDiscord(h.disc, fmt.Sprintf("[UNBAN] :white_check_mark: ip = %s, by = %s", ip, actingEmail(r)))
+		sendNotice(h.disc, fmt.Sprintf("[UNBAN] :white_check_mark: ip = %s, by = %s", ip, actingEmail(r)))
 	default:
 		writeError(w, http.StatusBadRequest, "Unknown action (expected 'ban' or 'unban')", CodeInvalidRequestBody)
 		return
@@ -128,9 +128,9 @@ func (h *IPBanHandler) UserIPs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ips)
 }
 
-// notifyDiscord posts a "[TAG] :emoji: …" notice to Discord off the request path:
+// sendNotice posts a "[TAG] :emoji: …" notice to Discord off the request path:
 // best-effort, async and nil-safe (a nil/disabled transport is a no-op).
-func notifyDiscord(disc *notify.Discord, text string) {
+func sendNotice(disc *notify.Notifier, text string) {
 	go func() { _ = disc.SendText(context.Background(), text) }()
 }
 

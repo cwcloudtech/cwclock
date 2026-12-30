@@ -38,7 +38,7 @@ type OIDCHandler struct {
 }
 
 // WithConn wires the IP↔user association + Discord sign-in notice (optional).
-func (h *OIDCHandler) WithConn(visits *store.SessionStore, enrich middleware.Enricher, disc *notify.Discord) *OIDCHandler {
+func (h *OIDCHandler) WithConn(visits *store.SessionStore, enrich middleware.Enricher, disc *notify.Notifier) *OIDCHandler {
 	h.setConn(visits, enrich, disc)
 	return h
 }

@@ -31,7 +31,7 @@ type InvoiceHandler struct {
 	costs   *store.AdditionalCostStore
 	users   *store.UserStore
 	maxSize int
-	mailer   *email.Sender
+	mailer  *email.Sender
 	// reports generates the summary/detailed report PDFs joined to an
 	// invoice email when the client has SendReportsWithInvoice set (see
 	// SendEmail).
@@ -40,12 +40,12 @@ type InvoiceHandler struct {
 	// monthly invoice/export-job email limit (see mailAllowed, ai-instruct-83).
 	mailCounters *store.MailCounterStore
 	mailLimit    int
-	disc         *notify.Discord // [INVOICE] generation alert (optional)
+	disc         *notify.Notifier // [INVOICE] generation alert (optional)
 }
 
 // WithNotifier wires the Discord transport so a generated invoice posts an
 // [INVOICE] alert. Optional and best-effort.
-func (h *InvoiceHandler) WithNotifier(disc *notify.Discord) *InvoiceHandler {
+func (h *InvoiceHandler) WithNotifier(disc *notify.Notifier) *InvoiceHandler {
 	h.disc = disc
 	return h
 }
@@ -242,7 +242,7 @@ func (h *InvoiceHandler) Generate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	externalconn.SyncUpload(r.Context(), ic.org.ExternalConnections, externalconn.YearFolder(inv.CreatedAt), externalconn.MonthCandidates(inv.CreatedAt), inv.Number+".pdf", pdf)
-	notifyDiscord(h.disc, fmt.Sprintf("[INVOICE] :nerd: number = %s, org = %s, client = %s, by = %s", inv.Number, orgID, ic.client.Name, actingEmail(r)))
+	sendNotice(h.disc, fmt.Sprintf("[INVOICE] :nerd: number = %s, org = %s, client = %s, by = %s", inv.Number, orgID, ic.client.Name, actingEmail(r)))
 
 	writeExportFile(w, "application/pdf", inv.Number+".pdf", pdf, nil)
 }

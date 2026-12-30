@@ -19,7 +19,7 @@ type ProjectHandler struct {
 	auditor
 	projects *store.ProjectStore
 	clients  *store.ClientStore
-	disc     *notify.Discord // [PROJECT] creation alert (optional)
+	disc     *notify.Notifier // [PROJECT] creation alert (optional)
 }
 
 func NewProjectHandler(projects *store.ProjectStore, clients *store.ClientStore, audit *store.AuditStore) *ProjectHandler {
@@ -28,7 +28,7 @@ func NewProjectHandler(projects *store.ProjectStore, clients *store.ClientStore,
 
 // WithNotifier wires the Discord transport so a new project posts a [PROJECT] alert.
 // Optional and best-effort.
-func (h *ProjectHandler) WithNotifier(disc *notify.Discord) *ProjectHandler {
+func (h *ProjectHandler) WithNotifier(disc *notify.Notifier) *ProjectHandler {
 	h.disc = disc
 	return h
 }
@@ -104,7 +104,7 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	h.record(r, models.AuditProjectCreated, models.AuditSubjectProject, project.ID,
 		h.auditProjectDetail(r.Context(), project))
-	notifyDiscord(h.disc, fmt.Sprintf("[PROJECT] :nerd: name = %s, id = %s, org = %s, by = %s", p.Name, project.ID, orgID, actingEmail(r)))
+	sendNotice(h.disc, fmt.Sprintf("[PROJECT] :nerd: name = %s, id = %s, org = %s, by = %s", p.Name, project.ID, orgID, actingEmail(r)))
 	writeJSON(w, http.StatusCreated, project)
 }
 

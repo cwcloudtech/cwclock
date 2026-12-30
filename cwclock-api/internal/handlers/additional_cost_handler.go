@@ -24,7 +24,7 @@ type AdditionalCostHandler struct {
 	auditor
 	costs   *store.AdditionalCostStore
 	clients *store.ClientStore
-	disc    *notify.Discord // [COST] creation alert (optional)
+	disc    *notify.Notifier // [COST] creation alert (optional)
 }
 
 func NewAdditionalCostHandler(costs *store.AdditionalCostStore, clients *store.ClientStore, audit *store.AuditStore) *AdditionalCostHandler {
@@ -33,7 +33,7 @@ func NewAdditionalCostHandler(costs *store.AdditionalCostStore, clients *store.C
 
 // WithNotifier wires the Discord transport so a new cost posts a [COST] alert.
 // Optional and best-effort.
-func (h *AdditionalCostHandler) WithNotifier(disc *notify.Discord) *AdditionalCostHandler {
+func (h *AdditionalCostHandler) WithNotifier(disc *notify.Notifier) *AdditionalCostHandler {
 	h.disc = disc
 	return h
 }
@@ -106,7 +106,7 @@ func (h *AdditionalCostHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.record(r, models.AuditAdditionalCostCreated, models.AuditSubjectAdditionalCost, cost.ID, h.auditCostDetail(r.Context(), cost))
-	notifyDiscord(h.disc, fmt.Sprintf("[COST] :money_with_wings: label = %s, amountHT = %.2f, day = %s, client = %s, org = %s, by = %s", cost.Label, cost.AmountHT, cost.Day, p.ClientID, orgID, actingEmail(r)))
+	sendNotice(h.disc, fmt.Sprintf("[COST] :money_with_wings: label = %s, amountHT = %.2f, day = %s, client = %s, org = %s, by = %s", cost.Label, cost.AmountHT, cost.Day, p.ClientID, orgID, actingEmail(r)))
 	writeJSON(w, http.StatusCreated, cost)
 }
 

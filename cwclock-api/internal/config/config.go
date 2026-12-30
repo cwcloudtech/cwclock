@@ -47,7 +47,10 @@ type Config struct {
 	// or "changeit" disables every Discord notification. IPInfoToken is an optional
 	// ipinfo.io token for visitor geo enrichment (ip-api.com needs none).
 	DiscordToken string
-	IPInfoToken  string
+	// SlackToken is the T.../B.../... of a Slack incoming webhook, independent of
+	// Discord: with both, each notice goes to both. Same way to disable it.
+	SlackToken  string
+	IPInfoToken string
 	// AI-assistant downloadable files (reports / invoices the agent generates as PDFs).
 	// AIDownloadDir is the base folder they're written under, one random sub-folder
 	// per file; AIDownloadTTL is how long a generated file (and its download link)
@@ -206,6 +209,7 @@ func Load() Config {
 		ConfirmationEmailTTL:     time.Duration(confirmationEmailExpirationHours) * time.Hour,
 		ActivationMode:           activationMode,
 		DiscordToken:             os.Getenv("DISCORD_TOKEN"),
+		SlackToken:               os.Getenv("SLACK_TOKEN"),
 		IPInfoToken:              os.Getenv("CWCLOCK_IPINFO_TOKEN"),
 		AIDownloadDir:            utils.GetEnv("CWCLOCK_AI_DOWNLOAD_DIR", defaultAIDownloadDir),
 		AIDownloadTTL:            aiDownloadTTL,

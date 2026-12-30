@@ -146,7 +146,7 @@ func (h *AIHandler) CWCloudAdapter(w http.ResponseWriter, r *http.Request) {
 		"connection": connection.Name,
 		"adapter":    true,
 	})
-	notifyDiscord(h.disc, fmt.Sprintf("[AI] :robot: %s prompted via the CWCloud adapter (%s / %s) — tokens consumed: %d input + %d output (%d cached)",
+	sendNotice(h.disc, fmt.Sprintf("[AI] :robot: %s prompted via the CWCloud adapter (%s / %s) — tokens consumed: %d input + %d output (%d cached)",
 		actingEmail(r), connection.Provider, model, answer.Tokens.Input, answer.Tokens.Output, answer.Tokens.Cached))
 
 	writeJSON(w, http.StatusOK, cwcloudAdapterResponse{

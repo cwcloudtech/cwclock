@@ -40,7 +40,7 @@ func paginationParams(r *http.Request) (page, pageSize int) {
 type TimeEntryHandler struct {
 	auditor
 	entries *store.TimeEntryStore
-	disc    *notify.Discord // [RECORD] creation alert (optional)
+	disc    *notify.Notifier // [RECORD] creation alert (optional)
 }
 
 func NewTimeEntryHandler(entries *store.TimeEntryStore, audit *store.AuditStore) *TimeEntryHandler {
@@ -49,7 +49,7 @@ func NewTimeEntryHandler(entries *store.TimeEntryStore, audit *store.AuditStore)
 
 // WithNotifier wires the Discord transport so a new time record posts a [RECORD]
 // alert. Optional and best-effort.
-func (h *TimeEntryHandler) WithNotifier(disc *notify.Discord) *TimeEntryHandler {
+func (h *TimeEntryHandler) WithNotifier(disc *notify.Notifier) *TimeEntryHandler {
 	h.disc = disc
 	return h
 }
@@ -195,7 +195,7 @@ func (h *TimeEntryHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	h.record(r, models.AuditRecordCreated, models.AuditSubjectRecord, entry.ID,
 		auditRecordDetail(entry, h.entries.Labels(r.Context(), entry)))
-	notifyDiscord(h.disc, fmt.Sprintf("[RECORD] :nerd: id = %s, org = %s, by = %s", entry.ID, orgID, actingEmail(r)))
+	sendNotice(h.disc, fmt.Sprintf("[RECORD] :nerd: id = %s, org = %s, by = %s", entry.ID, orgID, actingEmail(r)))
 	writeJSON(w, http.StatusCreated, entry)
 }
 

@@ -22,7 +22,7 @@ type TaskHandler struct {
 	auditor
 	tasks    *store.TaskStore
 	projects *store.ProjectStore
-	disc     *notify.Discord // [TASK] creation alert (optional)
+	disc     *notify.Notifier // [TASK] creation alert (optional)
 }
 
 func NewTaskHandler(tasks *store.TaskStore, projects *store.ProjectStore, audit *store.AuditStore) *TaskHandler {
@@ -31,7 +31,7 @@ func NewTaskHandler(tasks *store.TaskStore, projects *store.ProjectStore, audit 
 
 // WithNotifier wires the Discord transport so a new task posts a [TASK] alert.
 // Optional and best-effort.
-func (h *TaskHandler) WithNotifier(disc *notify.Discord) *TaskHandler {
+func (h *TaskHandler) WithNotifier(disc *notify.Notifier) *TaskHandler {
 	h.disc = disc
 	return h
 }
@@ -100,7 +100,7 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.record(r, models.AuditTaskCreated, models.AuditSubjectTask, task.ID, h.auditTaskDetail(r.Context(), task))
-	notifyDiscord(h.disc, fmt.Sprintf("[TASK] :label: name = %s, id = %s, project = %s, org = %s, by = %s", task.Name, task.ID, projectID, orgID, actingEmail(r)))
+	sendNotice(h.disc, fmt.Sprintf("[TASK] :label: name = %s, id = %s, project = %s, org = %s, by = %s", task.Name, task.ID, projectID, orgID, actingEmail(r)))
 	writeJSON(w, http.StatusCreated, task)
 }
 

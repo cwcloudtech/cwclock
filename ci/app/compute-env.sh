@@ -22,6 +22,8 @@ export CWCLOCK_LIMIT_MAIL=100
 # (DISCORD_TOKEN, matching ~/strong-fish and ~/uprodit). deploy.sh writes it into
 # .env.cwclock.api explicitly, since it is neither CWCLOCK_- nor CWCLOUD_-prefixed.
 export DISCORD_TOKEN="${DISCORD_TOKEN_PUBLIC:-}"
+# The same for Slack (optional): with both, each notice goes to both.
+export SLACK_TOKEN="${SLACK_TOKEN_PUBLIC:-}"
 
 echo "VERSION=${VERSION}" > .env.ci
 echo "VERSION_SHA=${VERSION_SHA}" >> .env.ci

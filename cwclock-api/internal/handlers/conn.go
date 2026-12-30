@@ -18,11 +18,11 @@ import (
 type connTracker struct {
 	visits *store.SessionStore
 	enrich middleware.Enricher
-	disc   *notify.Discord
+	disc   *notify.Notifier
 }
 
 // setConn wires the session store, geo enricher and Discord transport.
-func (c *connTracker) setConn(visits *store.SessionStore, enrich middleware.Enricher, disc *notify.Discord) {
+func (c *connTracker) setConn(visits *store.SessionStore, enrich middleware.Enricher, disc *notify.Notifier) {
 	c.visits, c.enrich, c.disc = visits, enrich, disc
 }
 
@@ -52,6 +52,6 @@ func (c *connTracker) notifyLogout(r *http.Request, u models.User) {
 
 // authNotice posts one "[TAG] :emoji: email = …, id = …, ip = …" auth notice.
 func (c *connTracker) authNotice(r *http.Request, tag string, u models.User) {
-	notifyDiscord(c.disc, fmt.Sprintf("%s email = %s, id = %s, ip = %s",
+	sendNotice(c.disc, fmt.Sprintf("%s email = %s, id = %s, ip = %s",
 		tag, u.Email, u.ID, contact.ResolveClientIP(r)))
 }

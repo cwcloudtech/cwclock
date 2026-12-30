@@ -101,7 +101,7 @@ func (h *AIHandler) alert(text string) {
 		h.notice(text)
 		return
 	}
-	notifyDiscord(h.disc, text)
+	sendNotice(h.disc, text)
 }
 
 func subscriptionName(name, provider string) string {

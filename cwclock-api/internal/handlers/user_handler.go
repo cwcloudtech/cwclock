@@ -40,7 +40,7 @@ type UserHandler struct {
 }
 
 // WithConn wires the IP↔user association + Discord sign-in/out notices (optional).
-func (h *UserHandler) WithConn(visits *store.SessionStore, enrich middleware.Enricher, disc *notify.Discord) *UserHandler {
+func (h *UserHandler) WithConn(visits *store.SessionStore, enrich middleware.Enricher, disc *notify.Notifier) *UserHandler {
 	h.setConn(visits, enrich, disc)
 	return h
 }

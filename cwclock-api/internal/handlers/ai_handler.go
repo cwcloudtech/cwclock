@@ -75,7 +75,7 @@ type AIHandler struct {
 	// disc posts an [AI] alert per chat question with the token spend, so the running
 	// cost is visible without opening the audit trail. Optional and best-effort (a
 	// nil/disabled transport is a no-op and never affects the answer).
-	disc *notify.Discord
+	disc *notify.Notifier
 	// notice replaces the Discord transport of the failure notices (tests).
 	notice func(string)
 	// toolKeys mints the per-prompt ai-agent-* API key the cwclock_api tool
@@ -104,7 +104,7 @@ func NewAIHandler(connections *store.AIStore, users *store.UserStore, orgs *stor
 // WithNotifier wires the Discord transport so each chat question posts an [AI]
 // alert naming the asker, the provider/model and the tokens it spent. Optional
 // and best-effort (a nil/disabled transport never affects the answer).
-func (h *AIHandler) WithNotifier(disc *notify.Discord) *AIHandler {
+func (h *AIHandler) WithNotifier(disc *notify.Notifier) *AIHandler {
 	h.disc = disc
 	return h
 }
@@ -797,7 +797,7 @@ func (h *AIHandler) Chat(w http.ResponseWriter, r *http.Request) {
 	// Mirror the token spend to Discord so the running cost is visible without
 	// opening the audit trail: same totals the audit entry and the conversation
 	// carry. Best-effort and off the request path.
-	notifyDiscord(h.disc, fmt.Sprintf("[AI] :robot: %s prompted the assistant (%s / %s) — tokens consumed: %d input + %d output (%d cached)",
+	sendNotice(h.disc, fmt.Sprintf("[AI] :robot: %s prompted the assistant (%s / %s) — tokens consumed: %d input + %d output (%d cached)",
 		actingEmail(r), connection.Provider, answeredWith(answer.Model, connection.Model),
 		answer.Tokens.Input, answer.Tokens.Output, answer.Tokens.Cached))
 

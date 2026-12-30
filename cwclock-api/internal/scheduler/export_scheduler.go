@@ -68,7 +68,7 @@ type ExportJobScheduler struct {
 	reports  ExportReportGenerator
 	delivery ExportDeliveryService
 	entryIDs map[string]cron.EntryID // Maps export job ID to cron entry ID
-	disc     *notify.Discord         // [SCHEDULE] start/finish alerts (optional)
+	disc     *notify.Notifier         // [SCHEDULE] start/finish alerts (optional)
 }
 
 func NewExportJobScheduler(
@@ -87,7 +87,7 @@ func NewExportJobScheduler(
 
 // WithNotifier wires the Discord transport so each cron run posts a [SCHEDULE]
 // start/finish notice. Optional and best-effort.
-func (s *ExportJobScheduler) WithNotifier(disc *notify.Discord) *ExportJobScheduler {
+func (s *ExportJobScheduler) WithNotifier(disc *notify.Notifier) *ExportJobScheduler {
 	s.disc = disc
 	return s
 }

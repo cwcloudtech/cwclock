@@ -43,7 +43,7 @@ type MFAHandler struct {
 }
 
 // WithConn wires the IP↔user association + Discord sign-in notice (optional).
-func (h *MFAHandler) WithConn(visits *store.SessionStore, enrich middleware.Enricher, disc *notify.Discord) *MFAHandler {
+func (h *MFAHandler) WithConn(visits *store.SessionStore, enrich middleware.Enricher, disc *notify.Notifier) *MFAHandler {
 	h.setConn(visits, enrich, disc)
 	return h
 }

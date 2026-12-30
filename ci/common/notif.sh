@@ -16,4 +16,15 @@ discord_notif() {
     fi
 }
 
+slack_notif() {
+    token="${1}"
+    username="${2}"
+    if [[ $token ]]; then
+        message="${username} has been successfully deployed! version = ${VERSION}"
+        payload="{\"text\": \"${message}\", \"username\": \"${username}\"}"
+        curl -X POST "https://hooks.slack.com/services/${token}" -H "Content-Type: application/json" -d "${payload}"
+    fi
+}
+
 discord_notif "${DISCORD_TOKEN_PUBLIC}" "cwclock_${app}"
+slack_notif "${SLACK_TOKEN_PUBLIC}" "cwclock_${app}"

@@ -26,7 +26,7 @@ type OrganizationHandler struct {
 	countries    *store.CountryStore
 	currencies   *store.CurrencyStore
 	maxImageSize int64
-	disc         *notify.Discord // [ORG] creation alert (optional)
+	disc         *notify.Notifier // [ORG] creation alert (optional)
 }
 
 func NewOrganizationHandler(orgs *store.OrgStore, users *store.UserStore, countries *store.CountryStore, currencies *store.CurrencyStore, audit *store.AuditStore, maxImageSize int64) *OrganizationHandler {
@@ -38,7 +38,7 @@ func NewOrganizationHandler(orgs *store.OrgStore, users *store.UserStore, countr
 
 // WithNotifier wires the Discord transport so a new organization posts an [ORG]
 // alert. Optional and best-effort.
-func (h *OrganizationHandler) WithNotifier(disc *notify.Discord) *OrganizationHandler {
+func (h *OrganizationHandler) WithNotifier(disc *notify.Notifier) *OrganizationHandler {
 	h.disc = disc
 	return h
 }
@@ -248,7 +248,7 @@ func (h *OrganizationHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// the route resolved - this endpoint has no {orgId}.
 	h.recordIn(r, org.ID, models.AuditOrgCreated, models.AuditSubjectOrganization, org.ID,
 		map[string]any{"name": org.Name})
-	notifyDiscord(h.disc, fmt.Sprintf("[ORG] :nerd: name = %s, id = %s, by = %s", org.Name, org.ID, actingEmail(r)))
+	sendNotice(h.disc, fmt.Sprintf("[ORG] :nerd: name = %s, id = %s, by = %s", org.Name, org.ID, actingEmail(r)))
 	writeJSON(w, http.StatusCreated, redactOrg(org))
 }
 
